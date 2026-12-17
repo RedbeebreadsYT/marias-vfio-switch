@@ -1,15 +1,19 @@
 # marias-vfio-switch
 
-A lightweight, zero-external-dependency Rust CLI for inspecting Linux hardware topology, auditing single-GPU VFIO readiness, and generating safe libvirt passthrough hooks and XML configs.
+A lightweight, zero-external-dependency Rust CLI for inspecting Linux hardware topology, auditing single-GPU VFIO readiness, and deploying safe libvirt passthrough hooks and XML configs.
 
 ## Features
-- **Zero External Dependencies:** Built strictly on the Rust standard library (`std::fs`, `std::process`, `std::io`) with sub-second compile times.
-- **Sysfs Hardware & IOMMU Scanner:** Detects PCIe GPUs, active kernel drivers, companion audio controllers, and active systemd display managers (`plasmalogin`, `sddm`, `gdm`, `lightdm`).
+- **Zero External Dependencies:** Built strictly on the Rust standard library (`std::fs`, `std::process`, `std::io`) with instant compile times.
+- **Multi-Vendor GPU Support:** Automatically detects NVIDIA (`nvidia`), AMD (`amdgpu`), and Intel Arc (`i915`/`xe`) GPUs along with their companion IOMMU group devices.
 - **Pre-Flight Safety Audit:** Verifies IOMMU group isolation, `vfio-pci` module availability, `virtqemud`/`libvirtd` status, and SELinux enforcement mode.
-- **Interactive USB Peripheral Picker:** Automatically tags internal motherboard controllers (`[internal]`) and generates `<hostdev>` XML only for your chosen devices.
-- **Safe Hook Generator:** Outputs `start.sh` and `revert.sh` into `./generated/` featuring `multi-user.target` isolation, NVIDIA module unload retry loops with safety aborts, and PCIe bus rescanning on revert.
+- **Interactive USB Peripheral Picker:** Tags internal motherboard controllers (`[internal]`) and exports selected USB and PCI `<hostdev>` XML blocks into `./generated/`.
+- **Safe Hook Installer (`--install <vm-name>`):** Automatically backs up existing `/etc/libvirt/hooks` and VM XML to `./backups/`, deploys `start.sh` and `revert.sh` with `0755` permissions, and applies `chcon -R -t bin_t` when SELinux is enforcing.
 
-## Quick Start
+## Usage
 ```bash
+# Dry-run hardware scan and hook/XML generation (safe, read-only)
 cargo run
+
+# Install hooks onto a libvirt VM (creates automatic backups first)
+sudo cargo run -- --install <vm-name>
 ```

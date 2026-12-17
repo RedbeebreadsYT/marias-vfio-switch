@@ -4,9 +4,32 @@ mod display_manager;
 mod preflight;
 mod usb;
 mod generator;
+mod installer;
 
 fn main() {
-    println!("=== marias-vfio-switch v0.3 System Inspection Report ===");
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 3 && args[1] == "--install" {
+        let vm_name = &args[2];
+        println!("=== marias-vfio-switch v0.4 Hook Installer for VM: {} ===", vm_name);
+
+        let gpus = pci::scan_gpus().unwrap_or_default();
+        let usb_devs = usb::scan_usb_devices().unwrap_or_default();
+
+        if let Err(e) = generator::generate_files(&usb_devs, &gpus) {
+            eprintln!("Failed to generate VFIO script files: {}", e);
+            std::process::exit(1);
+        }
+
+        if let Err(e) = installer::install_hooks(vm_name) {
+            eprintln!("Failed to install libvirt hooks: {}", e);
+            std::process::exit(1);
+        }
+
+        println!("======================================================");
+        return;
+    }
+
+    println!("=== marias-vfio-switch v0.4 System Inspection Report ===");
     
     match iommu::count_iommu_groups() {
         Ok(count) => println!("Active IOMMU Groups: {}", count),
@@ -67,5 +90,6 @@ fn main() {
 
     println!("======================================================");
 }
+
 
 

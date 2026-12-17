@@ -9,6 +9,8 @@ pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo]) -> io::Result
     fs::create_dir_all(dir)?;
 
     let has_nvidia = gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("10de"));
+    let has_amd = gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("1002"));
+    let has_intel = gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("8086"));
 
     let mut pcis = Vec::new();
     for g in gpus {
@@ -23,9 +25,17 @@ pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo]) -> io::Result
 
     // start.sh
     let mut start = String::from("#!/bin/bash\nset -eo pipefail\n\necho \"=== Starting VFIO Isolation ===\"\nsystemctl isolate multi-user.target\n\nif [ -n \"$USER\" ]; then\n    for s in $(loginctl list-sessions --no-legend 2>/dev/null | grep \"^[ ]*[0-9]*[ ]*.*[ ]*$USER\" | awk '{print $1}'); do\n        loginctl terminate-session \"$s\" || true\n    done\n    loginctl terminate-user \"$USER\" || true\nfi\nsleep 2\n\n");
+    
     if has_nvidia {
         start.push_str("systemctl stop nvidia-persistenced.service nvidia-powerd.service 2>/dev/null || true\nattempt=1\nwhile [ $attempt -le 5 ]; do\n    if modprobe -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null; then break; fi\n    sleep 2\n    attempt=$((attempt + 1))\ndone\nif [ $attempt -gt 5 ]; then exit 1; fi\n\n");
     }
+    if has_amd {
+        start.push_str("attempt=1\nwhile [ $attempt -le 5 ]; do\n    if modprobe -r amdgpu 2>/dev/null; then break; fi\n    sleep 2\n    attempt=$((attempt + 1))\ndone\nif [ $attempt -gt 5 ]; then exit 1; fi\n\n");
+    }
+    if has_intel {
+        start.push_str("attempt=1\nwhile [ $attempt -le 5 ]; do\n    if modprobe -r xe i915 2>/dev/null; then break; fi\n    sleep 2\n    attempt=$((attempt + 1))\ndone\nif [ $attempt -gt 5 ]; then exit 1; fi\n\n");
+    }
+
     start.push_str("modprobe vfio-pci\n\n");
     for p in &pcis {
         start.push_str(&format!("if [ -e /sys/bus/pci/devices/{}/driver ]; then\n    echo \"{}\" > /sys/bus/pci/devices/{}/driver/unbind 2>/dev/null || true\nfi\necho \"vfio-pci\" > /sys/bus/pci/devices/{}/driver_override\necho \"{}\" > /sys/bus/pci/drivers/vfio-pci/bind 2>/dev/null || true\n\n", p, p, p, p, p));
@@ -41,9 +51,17 @@ pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo]) -> io::Result
     for p in &pcis {
         revert.push_str(&format!("echo \"{}\" > /sys/bus/pci/drivers_probe 2>/dev/null || true\n", p));
     }
+
+    if has_intel {
+        revert.push_str("\nmodprobe i915 xe 2>/dev/null || true\n");
+    }
+    if has_amd {
+        revert.push_str("\nmodprobe amdgpu 2>/dev/null || true\n");
+    }
     if has_nvidia {
         revert.push_str("\nmodprobe nvidia nvidia_uvm nvidia_modeset nvidia_drm 2>/dev/null || true\nsystemctl start nvidia-persistenced.service nvidia-powerd.service 2>/dev/null || true\n");
     }
+
     revert.push_str("\nsystemctl isolate graphical.target\n");
     fs::write(dir.join("revert.sh"), revert)?;
 
@@ -57,6 +75,21 @@ pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo]) -> io::Result
     xml.push_str("</devices>\n");
     fs::write(dir.join("libvirt-usb.xml"), xml)?;
 
-    println!("\n[+] Successfully generated startup, revert, and libvirt XML files in ./generated/");
+    // libvirt-pci.xml
+    let mut pci_xml = String::from("<!-- libvirt PCI hostdev passthrough XML for IOMMU group devices -->\n<devices>\n");
+    for p in &pcis {
+        let parts: Vec<&str> = p.split(|c| c == ':' || c == '.').collect();
+        if parts.len() >= 4 {
+            pci_xml.push_str(&format!(
+                "  <hostdev mode='subsystem' type='pci' managed='yes'>\n    <source>\n      <address domain='0x{}' bus='0x{}' slot='0x{}' function='0x{}'/>\n    </source>\n  </hostdev>\n",
+                parts[0], parts[1], parts[2], parts[3]
+            ));
+        }
+    }
+    pci_xml.push_str("</devices>\n");
+    fs::write(dir.join("libvirt-pci.xml"), pci_xml)?;
+
+    println!("\n[+] Successfully generated startup, revert, USB, and PCI libvirt XML files in ./generated/");
     Ok(())
 }
+

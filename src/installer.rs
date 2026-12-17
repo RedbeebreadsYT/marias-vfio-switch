@@ -9,6 +9,97 @@ unsafe extern "C" {
     fn geteuid() -> u32;
 }
 
+pub fn uninstall_hooks(vm_name: &str) -> io::Result<()> {
+    let euid = unsafe { geteuid() };
+    if euid != 0 {
+        eprintln!("Error: This uninstaller must be run as root (geteuid != 0).");
+        eprintln!("Please run with sudo: sudo cargo run -- --uninstall {}", vm_name);
+        std::process::exit(1);
+    }
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
+    let backup_dir = Path::new("./backups").join(timestamp.to_string());
+    fs::create_dir_all(&backup_dir)?;
+
+    // 1. Back up current VM XML if possible
+    let virsh_output = Command::new("virsh")
+        .args(["--connect", "qemu:///system", "dumpxml", vm_name])
+        .output();
+
+    match virsh_output {
+        Ok(out) if out.status.success() => {
+            let xml_path = backup_dir.join(format!("{}.xml", vm_name));
+            fs::write(&xml_path, &out.stdout)?;
+            println!("[+] Backed up VM XML for '{}' to {}", vm_name, xml_path.display());
+        }
+        _ => {
+            println!("[WARN] Could not dump XML for VM '{}' (is libvirtd/virtqemud running and does the VM exist?). Skipping VM XML backup.", vm_name);
+        }
+    }
+
+    // 2. Back up /etc/libvirt/hooks/qemu.d/<vm-name> if present
+    let vm_hooks_path = Path::new("/etc/libvirt/hooks/qemu.d").join(vm_name);
+    if vm_hooks_path.exists() {
+        let backup_vm_hooks = backup_dir.join("qemu.d").join(vm_name);
+        copy_dir_recursive(&vm_hooks_path, &backup_vm_hooks)?;
+        println!("[+] Backed up hooks for VM '{}' to {}", vm_name, backup_vm_hooks.display());
+    } else {
+        println!("[INFO] No hooks found at {} for VM '{}'.", vm_hooks_path.display(), vm_name);
+    }
+
+    // 3. Remove /etc/libvirt/hooks/qemu.d/<vm-name> cleanly
+    if vm_hooks_path.exists() {
+        fs::remove_dir_all(&vm_hooks_path)?;
+        println!("[+] Removed hook directory {}", vm_hooks_path.display());
+    }
+
+    // 4. Detach generated PCI/USB <hostdev> devices from <vm-name>
+    println!("[+] Detaching generated PCI and USB devices from VM '{}'...", vm_name);
+    let generated_dir = Path::new("./generated");
+    let pci_xml_path = generated_dir.join("libvirt-pci.xml");
+    let usb_xml_path = generated_dir.join("libvirt-usb.xml");
+
+    let mut blocks = Vec::new();
+    if pci_xml_path.exists() {
+        let content = fs::read_to_string(&pci_xml_path)?;
+        blocks.extend(extract_hostdev_blocks(&content));
+    }
+    if usb_xml_path.exists() {
+        let content = fs::read_to_string(&usb_xml_path)?;
+        blocks.extend(extract_hostdev_blocks(&content));
+    }
+
+    if blocks.is_empty() {
+        println!("[INFO] No generated PCI or USB hostdev XML blocks found in ./generated/ to detach.");
+    } else {
+        let temp_xml_path = generated_dir.join("temp_detach.xml");
+        for block in blocks {
+            fs::write(&temp_xml_path, &block)?;
+
+            let output = Command::new("virsh")
+                .args(["--connect", "qemu:///system", "detach-device", vm_name, temp_xml_path.to_str().unwrap_or(""), "--config"])
+                .output();
+
+            match output {
+                Ok(out) if out.status.success() => {
+                    println!("[+] Successfully detached hostdev device from VM '{}' via virsh.", vm_name);
+                }
+                _ => {
+                    println!("[INFO] Device not attached or could not be detached from VM '{}' (ignored).", vm_name);
+                }
+            }
+        }
+        let _ = fs::remove_file(&temp_xml_path);
+    }
+
+    println!("[+] Uninstallation completed successfully for VM '{}'!", vm_name);
+    Ok(())
+}
+
 pub fn install_hooks(vm_name: &str) -> io::Result<()> {
     let euid = unsafe { geteuid() };
     if euid != 0 {

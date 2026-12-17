@@ -8,13 +8,14 @@ mod installer;
 mod launcher;
 
 fn print_help() {
-    println!("=== marias-vfio-switch v0.6 Usage ===");
+    println!("=== marias-vfio-switch v0.7 Usage ===");
     println!("Usage: marias-vfio-switch [COMMAND] [ARGS]");
     println!();
     println!("Commands:");
     println!("  (none) / scan               Run system inspection, preflight checks, and generate VFIO scripts");
     println!("  --install <vm-name>         Generate, install libvirt QEMU hooks, and automatically attach PCI/USB devices");
     println!("  --attach <vm-name>          Generate and safely attach PCI/USB hostdev XML devices to <vm-name>");
+    println!("  --uninstall <vm-name>       Remove QEMU hooks and safely detach PCI/USB hostdev devices from <vm-name>");
     println!("  --launch <vm-name>          Verify VM & hooks, countdown 3s, and start VM via virsh");
     println!("  --status                    List all libvirt VMs, their states, and VFIO hook status");
     println!("  --help, -h                  Display this help message");
@@ -57,7 +58,7 @@ fn main() {
                     std::process::exit(1);
                 }
                 let vm_name = &args[2];
-                println!("=== marias-vfio-switch v0.6 Device Attacher for VM: {} ===", vm_name);
+                println!("=== marias-vfio-switch v0.7 Device Attacher for VM: {} ===", vm_name);
 
                 let gpus = pci::scan_gpus().unwrap_or_default();
                 let usb_devs = usb::scan_usb_devices().unwrap_or_default();
@@ -75,6 +76,28 @@ fn main() {
                 println!("======================================================");
                 return;
             }
+            "--uninstall" => {
+                if args.len() < 3 {
+                    eprintln!("Error: Missing <vm-name> argument for --uninstall.");
+                    eprintln!("Usage: marias-vfio-switch --uninstall <vm-name>");
+                    std::process::exit(1);
+                }
+                let vm_name = &args[2];
+                println!("=== marias-vfio-switch v0.7 Hook Uninstaller & Device Detacher for VM: {} ===", vm_name);
+
+                let gpus = pci::scan_gpus().unwrap_or_default();
+                let usb_devs = usb::scan_usb_devices().unwrap_or_default();
+
+                let _ = generator::generate_files(&usb_devs, &gpus);
+
+                if let Err(e) = installer::uninstall_hooks(vm_name) {
+                    eprintln!("Failed to uninstall libvirt hooks and devices: {}", e);
+                    std::process::exit(1);
+                }
+
+                println!("======================================================");
+                return;
+            }
             "--install" => {
                 if args.len() < 3 {
                     eprintln!("Error: Missing <vm-name> argument for --install.");
@@ -82,7 +105,7 @@ fn main() {
                     std::process::exit(1);
                 }
                 let vm_name = &args[2];
-                println!("=== marias-vfio-switch v0.6 Hook Installer & Device Attacher for VM: {} ===", vm_name);
+                println!("=== marias-vfio-switch v0.7 Hook Installer & Device Attacher for VM: {} ===", vm_name);
 
                 let gpus = pci::scan_gpus().unwrap_or_default();
                 let usb_devs = usb::scan_usb_devices().unwrap_or_default();
@@ -110,7 +133,7 @@ fn main() {
         }
     }
 
-    println!("=== marias-vfio-switch v0.6 System Inspection Report ===");
+    println!("=== marias-vfio-switch v0.7 System Inspection Report ===");
     
     match iommu::count_iommu_groups() {
         Ok(count) => println!("Active IOMMU Groups: {}", count),

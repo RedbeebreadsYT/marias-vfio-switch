@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Marias VFIO Switch - v0.8</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <div class="logo-area">
+                <h1>⚡ Marias VFIO Switch</h1>
+                <span class="version-badge">v0.8 Desktop GUI</span>
+            </div>
+            <button id="refresh-btn" class="btn primary">🔄 Refresh Scan</button>
+        </header>
+
+        <main class="dashboard-grid">
+            <!-- Summary Cards -->
+            <section class="card summary-card">
+                <h2>System Overview</h2>
+                <div class="metric-row">
+                    <span class="label">Active IOMMU Groups</span>
+                    <span id="iommu-count" class="value loading">Scanning...</span>
+                </div>
+                <div class="metric-row">
+                    <span class="label">Active Display Manager</span>
+                    <span id="display-manager" class="value loading">Scanning...</span>
+                </div>
+            </section>
+
+            <!-- Detected GPUs -->
+            <section class="card gpu-card">
+                <h2>Detected GPUs & IOMMU Siblings</h2>
+                <div id="gpus-container" class="gpus-list">
+                    <p class="placeholder">Scanning PCI devices...</p>
+                </div>
+            </section>
+
+            <!-- Pre-flight Audits -->
+            <section class="card preflight-card">
+                <h2>Pre-Flight Safety Audits</h2>
+                <div id="preflight-container" class="preflight-list">
+                    <p class="placeholder">Running pre-flight checks...</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

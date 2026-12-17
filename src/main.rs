@@ -6,13 +6,15 @@ mod usb;
 mod generator;
 mod installer;
 mod launcher;
+mod gui;
 
 fn print_help() {
-    println!("=== marias-vfio-switch v0.7 Usage ===");
+    println!("=== marias-vfio-switch v0.8 Usage ===");
     println!("Usage: marias-vfio-switch [COMMAND] [ARGS]");
     println!();
     println!("Commands:");
     println!("  (none) / scan               Run system inspection, preflight checks, and generate VFIO scripts");
+    println!("  --gui                       Launch the lightweight Tauri v2 desktop GUI");
     println!("  --install <vm-name>         Generate, install libvirt QEMU hooks, and automatically attach PCI/USB devices");
     println!("  --attach <vm-name>          Generate and safely attach PCI/USB hostdev XML devices to <vm-name>");
     println!("  --uninstall <vm-name>       Remove QEMU hooks and safely detach PCI/USB hostdev devices from <vm-name>");
@@ -29,6 +31,10 @@ fn main() {
         match args[1].as_str() {
             "--help" | "-h" => {
                 print_help();
+                return;
+            }
+            "--gui" => {
+                gui::run_gui();
                 return;
             }
             "--status" => {
@@ -133,7 +139,7 @@ fn main() {
         }
     }
 
-    println!("=== marias-vfio-switch v0.7 System Inspection Report ===");
+    println!("=== marias-vfio-switch v0.8 System Inspection Report ===");
     
     match iommu::count_iommu_groups() {
         Ok(count) => println!("Active IOMMU Groups: {}", count),

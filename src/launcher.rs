@@ -1,0 +1,115 @@
+use std::fs;
+use std::io::{self, Write};
+use std::path::Path;
+use std::process::Command;
+use std::thread;
+use std::time::Duration;
+
+pub fn print_status() -> io::Result<()> {
+    println!("=== marias-vfio-switch v0.5 VM & Hook Status ===");
+
+    // 1. Run virsh list --all
+    println!("\n[Libvirt VMs]:");
+    let output = Command::new("virsh").args(["list", "--all"]).output();
+    match output {
+        Ok(out) if out.status.success() => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            print!("{}", stdout);
+        }
+        Ok(out) => {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            eprintln!("virsh list --all failed: {}", stderr);
+        }
+        Err(e) => {
+            eprintln!("Failed to execute 'virsh': {} (is libvirtd installed?)", e);
+        }
+    };
+
+    // 2. Check VFIO hooks under /etc/libvirt/hooks/qemu.d/
+    println!("\n[VFIO Hooks Status (/etc/libvirt/hooks/qemu.d/)]:");
+    let qemu_hooks_dir = Path::new("/etc/libvirt/hooks/qemu.d");
+    if !qemu_hooks_dir.exists() {
+        println!("  (Directory /etc/libvirt/hooks/qemu.d does not exist or hooks not installed)");
+    } else {
+        let mut found_any = false;
+        if let Ok(entries) = fs::read_dir(qemu_hooks_dir) {
+            for entry in entries.flatten() {
+                if let Ok(file_type) = entry.file_type() {
+                    if file_type.is_dir() {
+                        let name = entry.file_name();
+                        if let Some(vm_n) = name.to_str() {
+                            found_any = true;
+                            let start_script = entry.path().join("prepare/begin/start.sh");
+                            let revert_script = entry.path().join("release/end/revert.sh");
+                            let start_exists = start_script.exists();
+                            let revert_exists = revert_script.exists();
+
+                            println!("  - VM: '{}'", vm_n);
+                            println!("      start.sh installed:  {}", if start_exists { "YES" } else { "NO" });
+                            println!("      revert.sh installed: {}", if revert_exists { "YES" } else { "NO" });
+                        }
+                    }
+                }
+            }
+        }
+        if !found_any {
+            println!("  (No VM directories found under /etc/libvirt/hooks/qemu.d)");
+        }
+    }
+
+    println!("======================================================");
+    Ok(())
+}
+
+pub fn launch_vm(vm_name: &str) -> io::Result<()> {
+    println!("=== marias-vfio-switch v0.5 VM Launcher: {} ===", vm_name);
+
+    // 1. Verify VM exists via virsh dominfo <vm-name>
+    let dominfo = Command::new("virsh").args(["dominfo", vm_name]).output();
+    match dominfo {
+        Ok(out) if out.status.success() => {
+            println!("[+] VM '{}' verified via virsh dominfo.", vm_name);
+        }
+        _ => {
+            eprintln!("Error: VM '{}' does not exist or virsh dominfo failed.", vm_name);
+            std::process::exit(1);
+        }
+    }
+
+    // 2. Check that start.sh and revert.sh exist
+    let hooks_base = Path::new("/etc/libvirt/hooks/qemu.d").join(vm_name);
+    let start_script = hooks_base.join("prepare/begin/start.sh");
+    let revert_script = hooks_base.join("release/end/revert.sh");
+
+    if !start_script.exists() || !revert_script.exists() {
+        eprintln!("[!] Error: VFIO hooks for VM '{}' not found.", vm_name);
+        eprintln!("    Missing start.sh or revert.sh under /etc/libvirt/hooks/qemu.d/{}/", vm_name);
+        eprintln!("    Please run '--install {}' first to generate and install hooks.", vm_name);
+        std::process::exit(1);
+    }
+    println!("[+] VFIO hooks verified for VM '{}'.", vm_name);
+
+    // 3. 3-second countdown
+    println!();
+    for i in (1..=3).rev() {
+        print!("\rHanding GPU over to {} in {}s... Press Ctrl+C to cancel ", vm_name, i);
+        io::stdout().flush()?;
+        thread::sleep(Duration::from_secs(1));
+    }
+    println!("\rHanding GPU over to {} now!                                    ", vm_name);
+
+    // 4. Run virsh start <vm-name>
+    let status = Command::new("virsh")
+        .args(["start", vm_name])
+        .status()?;
+
+    if status.success() {
+        println!("[+] VM '{}' started successfully.", vm_name);
+    } else {
+        eprintln!("[-] Failed to start VM '{}' via virsh.", vm_name);
+        std::process::exit(1);
+    }
+
+    println!("======================================================");
+    Ok(())
+}

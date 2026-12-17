@@ -5,31 +5,86 @@ mod preflight;
 mod usb;
 mod generator;
 mod installer;
+mod launcher;
+
+fn print_help() {
+    println!("=== marias-vfio-switch v0.5 Usage ===");
+    println!("Usage: marias-vfio-switch [COMMAND] [ARGS]");
+    println!();
+    println!("Commands:");
+    println!("  (none) / scan               Run system inspection, preflight checks, and generate VFIO scripts");
+    println!("  --install <vm-name>         Generate and install libvirt QEMU hooks for <vm-name>");
+    println!("  --launch <vm-name>          Verify VM & hooks, countdown 3s, and start VM via virsh");
+    println!("  --status                    List all libvirt VMs, their states, and VFIO hook status");
+    println!("  --help, -h                  Display this help message");
+    println!("=====================================");
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() >= 3 && args[1] == "--install" {
-        let vm_name = &args[2];
-        println!("=== marias-vfio-switch v0.4 Hook Installer for VM: {} ===", vm_name);
 
-        let gpus = pci::scan_gpus().unwrap_or_default();
-        let usb_devs = usb::scan_usb_devices().unwrap_or_default();
+    if args.len() >= 2 {
+        match args[1].as_str() {
+            "--help" | "-h" => {
+                print_help();
+                return;
+            }
+            "--status" => {
+                if let Err(e) = launcher::print_status() {
+                    eprintln!("Failed to check status: {}", e);
+                    std::process::exit(1);
+                }
+                return;
+            }
+            "--launch" => {
+                if args.len() < 3 {
+                    eprintln!("Error: Missing <vm-name> argument for --launch.");
+                    eprintln!("Usage: marias-vfio-switch --launch <vm-name>");
+                    std::process::exit(1);
+                }
+                let vm_name = &args[2];
+                if let Err(e) = launcher::launch_vm(vm_name) {
+                    eprintln!("Failed to launch VM: {}", e);
+                    std::process::exit(1);
+                }
+                return;
+            }
+            "--install" => {
+                if args.len() < 3 {
+                    eprintln!("Error: Missing <vm-name> argument for --install.");
+                    eprintln!("Usage: marias-vfio-switch --install <vm-name>");
+                    std::process::exit(1);
+                }
+                let vm_name = &args[2];
+                println!("=== marias-vfio-switch v0.5 Hook Installer for VM: {} ===", vm_name);
 
-        if let Err(e) = generator::generate_files(&usb_devs, &gpus) {
-            eprintln!("Failed to generate VFIO script files: {}", e);
-            std::process::exit(1);
+                let gpus = pci::scan_gpus().unwrap_or_default();
+                let usb_devs = usb::scan_usb_devices().unwrap_or_default();
+
+                if let Err(e) = generator::generate_files(&usb_devs, &gpus) {
+                    eprintln!("Failed to generate VFIO script files: {}", e);
+                    std::process::exit(1);
+                }
+
+                if let Err(e) = installer::install_hooks(vm_name) {
+                    eprintln!("Failed to install libvirt hooks: {}", e);
+                    std::process::exit(1);
+                }
+
+                println!("======================================================");
+                return;
+            }
+            other => {
+                if other.starts_with('-') {
+                    eprintln!("Unknown option: {}", other);
+                    print_help();
+                    std::process::exit(1);
+                }
+            }
         }
-
-        if let Err(e) = installer::install_hooks(vm_name) {
-            eprintln!("Failed to install libvirt hooks: {}", e);
-            std::process::exit(1);
-        }
-
-        println!("======================================================");
-        return;
     }
 
-    println!("=== marias-vfio-switch v0.4 System Inspection Report ===");
+    println!("=== marias-vfio-switch v0.5 System Inspection Report ===");
     
     match iommu::count_iommu_groups() {
         Ok(count) => println!("Active IOMMU Groups: {}", count),

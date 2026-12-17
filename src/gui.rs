@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use crate::{iommu, pci, display_manager};
+use crate::{iommu, pci, display_manager, usb, generator};
 
 #[derive(Serialize, Clone)]
 pub struct GpuReport {
@@ -28,6 +28,13 @@ pub struct SystemReport {
     pub gpus: Vec<GpuReport>,
     pub preflight_checks: Vec<PreflightItem>,
 }
+
+#[derive(Serialize, Clone)]
+pub struct VmStatus {
+    pub name: String,
+    pub hooks_installed: bool,
+}
+
 
 #[tauri::command]
 pub fn get_system_report() -> SystemReport {
@@ -110,6 +117,52 @@ pub fn get_system_report() -> SystemReport {
     SystemReport { iommu_count, display_manager, gpus: gpus_report, preflight_checks }
 }
 
+#[tauri::command]
+pub fn get_usb_devices() -> Vec<usb::UsbDevice> {
+    usb::scan_usb_devices().unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn get_vms() -> Vec<VmStatus> {
+    let mut vms = Vec::new();
+    if let Ok(output) = Command::new("virsh").args(["--connect", "qemu:///system", "list", "--all", "--name"]).output() {
+        if output.status.success() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines() {
+                let name = line.trim().to_string();
+                if !name.is_empty() {
+                    let hooks_path = Path::new("/etc/libvirt/hooks/qemu.d").join(&name);
+                    let start_script = hooks_path.join("prepare/begin/start.sh");
+                    let revert_script = hooks_path.join("release/end/revert.sh");
+                    let hooks_installed = hooks_path.exists() && start_script.exists() && revert_script.exists();
+                    vms.push(VmStatus {
+                        name,
+                        hooks_installed,
+                    });
+                }
+            }
+        }
+    }
+    vms
+}
+
+#[tauri::command]
+pub fn generate_configs(selected_indices: Vec<usize>) -> Result<String, String> {
+    let usb_devs = usb::scan_usb_devices().map_err(|e| e.to_string())?;
+    let gpus = pci::scan_gpus().map_err(|e| e.to_string())?;
+
+    let mut selected_usb = Vec::new();
+    for idx in selected_indices {
+        if idx < usb_devs.len() {
+            selected_usb.push(usb_devs[idx].clone());
+        }
+    }
+
+    generator::generate_files(&selected_usb, &gpus).map_err(|e| e.to_string())?;
+    Ok("Successfully generated VFIO configs in ./generated/".to_string())
+}
+
+
 pub fn run_gui() {
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         unsafe {
@@ -117,7 +170,12 @@ pub fn run_gui() {
         }
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_system_report])
+        .invoke_handler(tauri::generate_handler![
+            get_system_report,
+            get_usb_devices,
+            get_vms,
+            generate_configs
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

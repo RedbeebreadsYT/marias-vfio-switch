@@ -1,5 +1,82 @@
 const { invoke } = window.__TAURI__.core;
 
+function showToast(message, isError = false) {
+    const toast = document.getElementById('status-toast');
+    toast.textContent = message;
+    toast.className = `toast ${isError ? 'error' : ''}`;
+    setTimeout(() => {
+        toast.className = 'toast hidden';
+    }, 5000);
+}
+
+async function loadUsbDevices() {
+    const usbContainer = document.getElementById('usb-container');
+    try {
+        const devices = await invoke('get_usb_devices');
+        if (!devices || devices.length === 0) {
+            usbContainer.innerHTML = '<p class="placeholder">No non-root USB devices detected.</p>';
+            return;
+        }
+
+        usbContainer.innerHTML = devices.map((dev, idx) => {
+            const isChecked = !dev.is_internal ? 'checked' : '';
+            const internalBadge = dev.is_internal ? '<span class="internal-badge">[internal]</span>' : '';
+            return `
+                <div class="usb-item">
+                    <input type="checkbox" id="usb-${idx}" value="${idx}" ${isChecked}>
+                    <div class="usb-details">
+                        <span class="usb-name">${dev.manufacturer} ${dev.product} ${internalBadge}</span>
+                        <span class="usb-meta">Sys: ${dev.sys_name} | Vendor: ${dev.vendor_id} | Product: ${dev.product_id}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (error) {
+        console.error('Failed to load USB devices:', error);
+        usbContainer.innerHTML = `<p class="placeholder" style="color: #f85149;">Failed to scan USB devices: ${error.message || error}</p>`;
+    }
+}
+
+async function loadVms() {
+    const vmSelect = document.getElementById('vm-select');
+    try {
+        const vms = await invoke('get_vms');
+        if (!vms || vms.length === 0) {
+            vmSelect.innerHTML = '<option value="">No libvirt VMs found</option>';
+            return;
+        }
+
+        vmSelect.innerHTML = '<option value="">-- Select Target VM --</option>' + vms.map(vm => {
+            const hookStatus = vm.hooks_installed ? '✓ Hooks Installed' : '✗ Hooks Missing';
+            return `<option value="${vm.name}">${vm.name} (${hookStatus})</option>`;
+        }).join('');
+    } catch (error) {
+        console.error('Failed to load VMs:', error);
+        vmSelect.innerHTML = '<option value="">Failed to load VMs</option>';
+    }
+}
+
+async function generateConfigs() {
+    const checkboxes = document.querySelectorAll('#usb-container input[type="checkbox"]:checked');
+    const selectedIndices = Array.from(checkboxes).map(cb => parseInt(cb.value, 10));
+
+    const generateBtn = document.getElementById('generate-btn');
+    generateBtn.disabled = true;
+    generateBtn.textContent = 'Generating Configs...';
+
+    try {
+        const resultMessage = await invoke('generate_configs', { selectedIndices });
+        showToast(`[+] Success: ${resultMessage}`);
+        await loadVms();
+    } catch (error) {
+        console.error('Failed to generate VFIO configs:', error);
+        showToast(`[-] Error generating configs: ${error.message || error}`, true);
+    } finally {
+        generateBtn.disabled = false;
+        generateBtn.textContent = '⚡ Generate VFIO Configs';
+    }
+}
+
 async function loadSystemReport() {
     const refreshBtn = document.getElementById('refresh-btn');
     refreshBtn.disabled = true;
@@ -66,8 +143,16 @@ async function loadSystemReport() {
     }
 }
 
-document.getElementById('refresh-btn').addEventListener('click', loadSystemReport);
+document.getElementById('refresh-btn').addEventListener('click', () => {
+    loadSystemReport();
+    loadUsbDevices();
+    loadVms();
+});
+
+document.getElementById('generate-btn').addEventListener('click', generateConfigs);
 
 window.addEventListener('DOMContentLoaded', () => {
     loadSystemReport();
+    loadUsbDevices();
+    loadVms();
 });

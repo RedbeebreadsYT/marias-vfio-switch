@@ -3,15 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Marias VFIO Switch - v0.8</title>
+    <title>Marias VFIO Switch - v0.9</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div class="app-container">
+        <!-- Status Toast / Banner -->
+        <div id="status-toast" class="toast hidden"></div>
+
         <header class="app-header">
             <div class="logo-area">
                 <h1>⚡ Marias VFIO Switch</h1>
-                <span class="version-badge">v0.8 Desktop GUI</span>
+                <span class="version-badge">v0.9 Desktop GUI</span>
             </div>
             <button id="refresh-btn" class="btn primary">🔄 Refresh Scan</button>
         </header>
@@ -27,6 +30,28 @@
                 <div class="metric-row">
                     <span class="label">Active Display Manager</span>
                     <span id="display-manager" class="value loading">Scanning...</span>
+                </div>
+            </section>
+
+            <!-- Target VM & Generation -->
+            <section class="card action-card">
+                <h2>Target VM & VFIO Generation</h2>
+                <div class="control-group">
+                    <label for="vm-select">Target VM:</label>
+                    <select id="vm-select" class="select-box">
+                        <option value="">Loading VMs...</option>
+                    </select>
+                </div>
+                <div class="control-group action-btn-row">
+                    <button id="generate-btn" class="btn primary full-width">⚡ Generate VFIO Configs</button>
+                </div>
+            </section>
+
+            <!-- USB Peripherals Checklist -->
+            <section class="card usb-card">
+                <h2>USB Peripherals (Passthrough Selection)</h2>
+                <div id="usb-container" class="usb-list">
+                    <p class="placeholder">Scanning USB devices...</p>
                 </div>
             </section>
 

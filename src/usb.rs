@@ -1,8 +1,9 @@
+use serde::Serialize;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 #[allow(dead_code)]
 pub struct UsbDevice {
     pub sys_name: String,

@@ -9,7 +9,7 @@ mod launcher;
 mod gui;
 
 fn print_help() {
-    println!("=== marias-vfio-switch v0.8 Usage ===");
+    println!("=== marias-vfio-switch v0.9 Usage ===");
     println!("Usage: marias-vfio-switch [COMMAND] [ARGS]");
     println!();
     println!("Commands:");
@@ -139,7 +139,7 @@ fn main() {
         }
     }
 
-    println!("=== marias-vfio-switch v0.8 System Inspection Report ===");
+    println!("=== marias-vfio-switch v0.9 System Inspection Report ===");
     
     match iommu::count_iommu_groups() {
         Ok(count) => println!("Active IOMMU Groups: {}", count),

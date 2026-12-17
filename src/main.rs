@@ -1,9 +1,11 @@
 mod iommu;
 mod pci;
 mod display_manager;
+mod preflight;
+mod usb;
 
 fn main() {
-    println!("=== marias-vfio-switch v0.1 System Inspection Report ===");
+    println!("=== marias-vfio-switch v0.2 System Inspection Report ===");
     
     match iommu::count_iommu_groups() {
         Ok(count) => println!("Active IOMMU Groups: {}", count),
@@ -40,6 +42,17 @@ fn main() {
             }
         }
         Err(e) => eprintln!("Failed to scan PCI devices: {}", e),
+    }
+
+    preflight::run_preflight_checks();
+
+    match usb::scan_usb_devices() {
+        Ok(usb_devs) => {
+            let _ = usb::prompt_usb_selection(&usb_devs);
+        }
+        Err(e) => {
+            eprintln!("Failed to scan USB devices: {}", e);
+        }
     }
 
     println!("======================================================");

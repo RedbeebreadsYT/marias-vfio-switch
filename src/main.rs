@@ -8,12 +8,13 @@ mod installer;
 mod launcher;
 
 fn print_help() {
-    println!("=== marias-vfio-switch v0.5 Usage ===");
+    println!("=== marias-vfio-switch v0.6 Usage ===");
     println!("Usage: marias-vfio-switch [COMMAND] [ARGS]");
     println!();
     println!("Commands:");
     println!("  (none) / scan               Run system inspection, preflight checks, and generate VFIO scripts");
-    println!("  --install <vm-name>         Generate and install libvirt QEMU hooks for <vm-name>");
+    println!("  --install <vm-name>         Generate, install libvirt QEMU hooks, and automatically attach PCI/USB devices");
+    println!("  --attach <vm-name>          Generate and safely attach PCI/USB hostdev XML devices to <vm-name>");
     println!("  --launch <vm-name>          Verify VM & hooks, countdown 3s, and start VM via virsh");
     println!("  --status                    List all libvirt VMs, their states, and VFIO hook status");
     println!("  --help, -h                  Display this help message");
@@ -49,6 +50,31 @@ fn main() {
                 }
                 return;
             }
+            "--attach" => {
+                if args.len() < 3 {
+                    eprintln!("Error: Missing <vm-name> argument for --attach.");
+                    eprintln!("Usage: marias-vfio-switch --attach <vm-name>");
+                    std::process::exit(1);
+                }
+                let vm_name = &args[2];
+                println!("=== marias-vfio-switch v0.6 Device Attacher for VM: {} ===", vm_name);
+
+                let gpus = pci::scan_gpus().unwrap_or_default();
+                let usb_devs = usb::scan_usb_devices().unwrap_or_default();
+
+                if let Err(e) = generator::generate_files(&usb_devs, &gpus) {
+                    eprintln!("Failed to generate VFIO script/XML files: {}", e);
+                    std::process::exit(1);
+                }
+
+                if let Err(e) = installer::attach_devices(vm_name) {
+                    eprintln!("Failed to attach devices to VM: {}", e);
+                    std::process::exit(1);
+                }
+
+                println!("======================================================");
+                return;
+            }
             "--install" => {
                 if args.len() < 3 {
                     eprintln!("Error: Missing <vm-name> argument for --install.");
@@ -56,7 +82,7 @@ fn main() {
                     std::process::exit(1);
                 }
                 let vm_name = &args[2];
-                println!("=== marias-vfio-switch v0.5 Hook Installer for VM: {} ===", vm_name);
+                println!("=== marias-vfio-switch v0.6 Hook Installer & Device Attacher for VM: {} ===", vm_name);
 
                 let gpus = pci::scan_gpus().unwrap_or_default();
                 let usb_devs = usb::scan_usb_devices().unwrap_or_default();
@@ -84,7 +110,7 @@ fn main() {
         }
     }
 
-    println!("=== marias-vfio-switch v0.5 System Inspection Report ===");
+    println!("=== marias-vfio-switch v0.6 System Inspection Report ===");
     
     match iommu::count_iommu_groups() {
         Ok(count) => println!("Active IOMMU Groups: {}", count),

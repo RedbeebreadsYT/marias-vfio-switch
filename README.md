@@ -24,3 +24,6 @@ sudo cargo run -- --install win11
 # Launch your GPU-passthrough VM with a 3-second countdown
 sudo cargo run -- --launch win11
 ```
+
+## Architecture
+See [ARCHITECTURE.md](ARCHITECTURE.md) for module structure and contributor guidelines.

@@ -1,0 +1,5 @@
+# Cline Project Rules for marias-vfio-switch
+- Read `ARCHITECTURE.md` before making any structural changes.
+- Keep core backend modules (`iommu.rs`, `pci.rs`, `preflight.rs`, `usb.rs`, `generator.rs`, `installer.rs`, `launcher.rs`) free of unnecessary external crates.
+- Always pass `--connect qemu:///system` to `virsh` commands.
+- Always verify changes with `cargo check` before finishing.

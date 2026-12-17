@@ -103,6 +103,10 @@ pub fn install_hooks(vm_name: &str) -> io::Result<()> {
         println!("[INFO] SELinux is not Enforcing; skipping chcon.");
     }
 
+    // 5. Automatically attach generated PCI and USB devices to VM
+    println!("[+] Attaching generated PCI and USB devices to VM '{}'...", vm_name);
+    attach_devices(vm_name)?;
+
     println!("[+] Installation completed successfully for VM '{}'!", vm_name);
     Ok(())
 }
@@ -124,6 +128,175 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> io::Result<()> {
     Ok(())
 }
 
+pub fn attach_devices(vm_name: &str) -> io::Result<()> {
+    let euid = unsafe { geteuid() };
+    if euid != 0 {
+        eprintln!("Error: This attachment helper must be run as root (geteuid != 0).");
+        eprintln!("Please run with sudo: sudo cargo run -- --attach {}", vm_name);
+        std::process::exit(1);
+    }
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
+    let backup_dir = Path::new("./backups").join(timestamp.to_string());
+    fs::create_dir_all(&backup_dir)?;
+
+    let vm_xml = match dump_vm_xml(vm_name) {
+        Ok(xml) => {
+            let xml_path = backup_dir.join(format!("{}.xml", vm_name));
+            fs::write(&xml_path, &xml)?;
+            println!("[+] Backed up VM XML for '{}' to {}", vm_name, xml_path.display());
+            xml
+        }
+        Err(e) => {
+            println!("[WARN] Could not dump XML for VM '{}': {}. Skipping device attachment.", vm_name, e);
+            return Err(e);
+        }
+    };
+
+    let generated_dir = Path::new("./generated");
+    let pci_xml_path = generated_dir.join("libvirt-pci.xml");
+    let usb_xml_path = generated_dir.join("libvirt-usb.xml");
+
+    let mut blocks = Vec::new();
+    if pci_xml_path.exists() {
+        let content = fs::read_to_string(&pci_xml_path)?;
+        blocks.extend(extract_hostdev_blocks(&content));
+    }
+    if usb_xml_path.exists() {
+        let content = fs::read_to_string(&usb_xml_path)?;
+        blocks.extend(extract_hostdev_blocks(&content));
+    }
+
+    if blocks.is_empty() {
+        println!("[INFO] No generated PCI or USB hostdev XML blocks found in ./generated/.");
+        return Ok(());
+    }
+
+    let temp_xml_path = generated_dir.join("temp_hostdev.xml");
+    let mut current_vm_xml = vm_xml;
+
+    for block in blocks {
+        if is_device_already_attached(&current_vm_xml, &block) {
+            println!("[INFO] Device already attached to VM '{}', skipping.", vm_name);
+            continue;
+        }
+
+        fs::write(&temp_xml_path, &block)?;
+
+        let output = Command::new("virsh")
+            .args(["--connect", "qemu:///system", "attach-device", vm_name, temp_xml_path.to_str().unwrap_or(""), "--config"])
+            .output()?;
+
+        if output.status.success() {
+            println!("[+] Successfully attached hostdev device to VM '{}' via virsh.", vm_name);
+            if let Ok(new_xml) = dump_vm_xml(vm_name) {
+                current_vm_xml = new_xml;
+            }
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            eprintln!("[ERROR] Failed to attach device to VM '{}': {}", vm_name, stderr.trim());
+        }
+    }
+
+    let _ = fs::remove_file(&temp_xml_path);
+    println!("[+] Device attachment process completed for VM '{}'!", vm_name);
+    Ok(())
+}
+
+fn dump_vm_xml(vm_name: &str) -> io::Result<String> {
+    let out = Command::new("virsh")
+        .args(["--connect", "qemu:///system", "dumpxml", vm_name])
+        .output()?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+        Err(io::Error::new(io::ErrorKind::Other, String::from_utf8_lossy(&out.stderr)))
+    }
+}
+
+pub fn extract_hostdev_blocks(xml_content: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut search_idx = 0;
+    while let Some(start) = xml_content[search_idx..].find("<hostdev") {
+        let abs_start = search_idx + start;
+        if let Some(end) = xml_content[abs_start..].find("</hostdev>") {
+            let abs_end = abs_start + end + "</hostdev>".len();
+            blocks.push(xml_content[abs_start..abs_end].to_string());
+            search_idx = abs_end;
+        } else {
+            break;
+        }
+    }
+    blocks
+}
+
+fn get_attr_val(text: &str, attr: &str) -> Option<String> {
+    let patterns = [
+        format!("{}='", attr),
+        format!("{}=\"", attr),
+    ];
+    for p in &patterns {
+        if let Some(pos) = text.find(p) {
+            let start = pos + p.len();
+            let quote = p.chars().last().unwrap();
+            if let Some(end) = text[start..].find(quote) {
+                return Some(text[start..start + end].to_string());
+            }
+        }
+    }
+    None
+}
+
+fn is_device_already_attached(vm_xml: &str, block: &str) -> bool {
+    if block.contains("type='pci'") || block.contains("type=\"pci\"") {
+        if let Some(addr_start) = block.find("<address") {
+            if let Some(addr_end) = block[addr_start..].find('>') {
+                let addr_tag = &block[addr_start..addr_start + addr_end + 1];
+                let bus = get_attr_val(addr_tag, "bus");
+                let slot = get_attr_val(addr_tag, "slot");
+                let function = get_attr_val(addr_tag, "function");
+
+                if let (Some(b), Some(s), Some(f)) = (bus, slot, function) {
+                    let vm_blocks = extract_hostdev_blocks(vm_xml);
+                    for vb in vm_blocks {
+                        if vb.contains("type='pci'") || vb.contains("type=\"pci\"") {
+                            if let Some(v_bus) = get_attr_val(&vb, "bus") {
+                                if let Some(v_slot) = get_attr_val(&vb, "slot") {
+                                    if let Some(v_func) = get_attr_val(&vb, "function") {
+                                        if v_bus == b && v_slot == s && v_func == f {
+                                            return true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else if block.contains("type='usb'") || block.contains("type=\"usb\"") {
+        let vendor = get_attr_val(block, "vendor");
+        let product = get_attr_val(block, "product");
+        if let (Some(v), Some(p)) = (vendor, product) {
+            let vm_blocks = extract_hostdev_blocks(vm_xml);
+            for vb in vm_blocks {
+                if vb.contains("type='usb'") || vb.contains("type=\"usb\"") {
+                    let v_vendor = get_attr_val(&vb, "vendor");
+                    let v_product = get_attr_val(&vb, "product");
+                    if v_vendor.as_deref() == Some(&v) && v_product.as_deref() == Some(&p) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
 fn check_selinux_enforcing() -> bool {
     if let Ok(out) = Command::new("getenforce").output() {
         if out.status.success() {
@@ -140,3 +313,5 @@ fn check_selinux_enforcing() -> bool {
     }
     false
 }
+
+

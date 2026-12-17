@@ -1,0 +1,62 @@
+use std::fs;
+use std::io;
+use std::path::Path;
+use crate::usb::UsbDevice;
+use crate::pci::GpuInfo;
+
+pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo]) -> io::Result<()> {
+    let dir = Path::new("./generated");
+    fs::create_dir_all(dir)?;
+
+    let has_nvidia = gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("10de"));
+
+    let mut pcis = Vec::new();
+    for g in gpus {
+        if g.siblings.is_empty() {
+            if !pcis.contains(&g.pci_address) { pcis.push(g.pci_address.clone()); }
+        } else {
+            for s in &g.siblings {
+                if !pcis.contains(s) { pcis.push(s.clone()); }
+            }
+        }
+    }
+
+    // start.sh
+    let mut start = String::from("#!/bin/bash\nset -eo pipefail\n\necho \"=== Starting VFIO Isolation ===\"\nsystemctl isolate multi-user.target\n\nif [ -n \"$USER\" ]; then\n    for s in $(loginctl list-sessions --no-legend 2>/dev/null | grep \"^[ ]*[0-9]*[ ]*.*[ ]*$USER\" | awk '{print $1}'); do\n        loginctl terminate-session \"$s\" || true\n    done\n    loginctl terminate-user \"$USER\" || true\nfi\nsleep 2\n\n");
+    if has_nvidia {
+        start.push_str("systemctl stop nvidia-persistenced.service nvidia-powerd.service 2>/dev/null || true\nattempt=1\nwhile [ $attempt -le 5 ]; do\n    if modprobe -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null; then break; fi\n    sleep 2\n    attempt=$((attempt + 1))\ndone\nif [ $attempt -gt 5 ]; then exit 1; fi\n\n");
+    }
+    start.push_str("modprobe vfio-pci\n\n");
+    for p in &pcis {
+        start.push_str(&format!("if [ -e /sys/bus/pci/devices/{}/driver ]; then\n    echo \"{}\" > /sys/bus/pci/devices/{}/driver/unbind 2>/dev/null || true\nfi\necho \"vfio-pci\" > /sys/bus/pci/devices/{}/driver_override\necho \"{}\" > /sys/bus/pci/drivers/vfio-pci/bind 2>/dev/null || true\n\n", p, p, p, p, p));
+    }
+    fs::write(dir.join("start.sh"), start)?;
+
+    // revert.sh
+    let mut revert = String::from("#!/bin/bash\nset -eo pipefail\n\necho \"=== Reverting VFIO Isolation ===\"\nsleep 3\n\n");
+    for p in &pcis {
+        revert.push_str(&format!("if [ -e /sys/bus/pci/drivers/vfio-pci/{} ]; then\necho \"{}\" > /sys/bus/pci/drivers/vfio-pci/unbind 2>/dev/null || true\nfi\nif [ -e /sys/bus/pci/devices/{}/driver_override ]; then\necho -n \"\" > /sys/bus/pci/devices/{}/driver_override\nfi\n\n", p, p, p, p));
+    }
+    revert.push_str("echo 1 > /sys/bus/pci/rescan\nsleep 2\n\n");
+    for p in &pcis {
+        revert.push_str(&format!("echo \"{}\" > /sys/bus/pci/drivers_probe 2>/dev/null || true\n", p));
+    }
+    if has_nvidia {
+        revert.push_str("\nmodprobe nvidia nvidia_uvm nvidia_modeset nvidia_drm 2>/dev/null || true\nsystemctl start nvidia-persistenced.service nvidia-powerd.service 2>/dev/null || true\n");
+    }
+    revert.push_str("\nsystemctl isolate graphical.target\n");
+    fs::write(dir.join("revert.sh"), revert)?;
+
+    // libvirt-usb.xml
+    let mut xml = String::from("<!-- libvirt USB hostdev passthrough XML -->\n<devices>\n");
+    for dev in usb_devices {
+        let v = if dev.vendor_id.starts_with("0x") { dev.vendor_id.clone() } else { format!("0x{}", dev.vendor_id) };
+        let p = if dev.product_id.starts_with("0x") { dev.product_id.clone() } else { format!("0x{}", dev.product_id) };
+        xml.push_str(&format!("  <hostdev mode='subsystem' type='usb' managed='yes'>\n    <source>\n      <vendor id='{}'/>\n      <product id='{}'/>\n    </source>\n  </hostdev>\n", v, p));
+    }
+    xml.push_str("</devices>\n");
+    fs::write(dir.join("libvirt-usb.xml"), xml)?;
+
+    println!("\n[+] Successfully generated startup, revert, and libvirt XML files in ./generated/");
+    Ok(())
+}

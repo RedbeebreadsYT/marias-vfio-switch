@@ -33,10 +33,9 @@ pub fn install_hooks(vm_name: &str) -> io::Result<()> {
         println!("[+] Backed up existing /etc/libvirt/hooks to {}", backup_hooks_path.display());
     }
 
-    // 2. Back up virsh dumpxml <vm-name>
+    // 2. Back up virsh --connect qemu:///system dumpxml <vm-name>
     let virsh_output = Command::new("virsh")
-        .arg("dumpxml")
-        .arg(vm_name)
+        .args(["--connect", "qemu:///system", "dumpxml", vm_name])
         .output();
 
     match virsh_output {

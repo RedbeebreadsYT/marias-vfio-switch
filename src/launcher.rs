@@ -8,9 +8,9 @@ use std::time::Duration;
 pub fn print_status() -> io::Result<()> {
     println!("=== marias-vfio-switch v0.5 VM & Hook Status ===");
 
-    // 1. Run virsh list --all
+    // 1. Run virsh --connect qemu:///system list --all
     println!("\n[Libvirt VMs]:");
-    let output = Command::new("virsh").args(["list", "--all"]).output();
+    let output = Command::new("virsh").args(["--connect", "qemu:///system", "list", "--all"]).output();
     match output {
         Ok(out) if out.status.success() => {
             let stdout = String::from_utf8_lossy(&out.stdout);
@@ -25,35 +25,44 @@ pub fn print_status() -> io::Result<()> {
         }
     };
 
-    // 2. Check VFIO hooks under /etc/libvirt/hooks/qemu.d/
+    // 2. Check VFIO hooks under /etc/libvirt/hooks/qemu.d/ and verify readability cleanly
     println!("\n[VFIO Hooks Status (/etc/libvirt/hooks/qemu.d/)]:");
     let qemu_hooks_dir = Path::new("/etc/libvirt/hooks/qemu.d");
     if !qemu_hooks_dir.exists() {
         println!("  (Directory /etc/libvirt/hooks/qemu.d does not exist or hooks not installed)");
     } else {
-        let mut found_any = false;
-        if let Ok(entries) = fs::read_dir(qemu_hooks_dir) {
-            for entry in entries.flatten() {
-                if let Ok(file_type) = entry.file_type() {
-                    if file_type.is_dir() {
-                        let name = entry.file_name();
-                        if let Some(vm_n) = name.to_str() {
-                            found_any = true;
-                            let start_script = entry.path().join("prepare/begin/start.sh");
-                            let revert_script = entry.path().join("release/end/revert.sh");
-                            let start_exists = start_script.exists();
-                            let revert_exists = revert_script.exists();
+        match fs::read_dir(qemu_hooks_dir) {
+            Ok(entries) => {
+                let mut found_any = false;
+                for entry in entries.flatten() {
+                    if let Ok(file_type) = entry.file_type() {
+                        if file_type.is_dir() {
+                            let name = entry.file_name();
+                            if let Some(vm_n) = name.to_str() {
+                                found_any = true;
+                                let start_script = entry.path().join("prepare/begin/start.sh");
+                                let revert_script = entry.path().join("release/end/revert.sh");
+                                let start_exists = start_script.exists();
+                                let revert_exists = revert_script.exists();
 
-                            println!("  - VM: '{}'", vm_n);
-                            println!("      start.sh installed:  {}", if start_exists { "YES" } else { "NO" });
-                            println!("      revert.sh installed: {}", if revert_exists { "YES" } else { "NO" });
+                                println!("  - VM: '{}'", vm_n);
+                                println!("      start.sh installed:  {}", if start_exists { "YES" } else { "NO" });
+                                println!("      revert.sh installed: {}", if revert_exists { "YES" } else { "NO" });
+                            }
                         }
                     }
                 }
+                if !found_any {
+                    println!("  (No VM directories found under /etc/libvirt/hooks/qemu.d)");
+                }
             }
-        }
-        if !found_any {
-            println!("  (No VM directories found under /etc/libvirt/hooks/qemu.d)");
+            Err(e) => {
+                if e.kind() == io::ErrorKind::PermissionDenied {
+                    println!("  (Permission denied: unable to read /etc/libvirt/hooks/qemu.d)");
+                } else {
+                    println!("  (Error reading /etc/libvirt/hooks/qemu.d: {})", e);
+                }
+            }
         }
     }
 
@@ -64,8 +73,8 @@ pub fn print_status() -> io::Result<()> {
 pub fn launch_vm(vm_name: &str) -> io::Result<()> {
     println!("=== marias-vfio-switch v0.5 VM Launcher: {} ===", vm_name);
 
-    // 1. Verify VM exists via virsh dominfo <vm-name>
-    let dominfo = Command::new("virsh").args(["dominfo", vm_name]).output();
+    // 1. Verify VM exists via virsh --connect qemu:///system dominfo <vm-name>
+    let dominfo = Command::new("virsh").args(["--connect", "qemu:///system", "dominfo", vm_name]).output();
     match dominfo {
         Ok(out) if out.status.success() => {
             println!("[+] VM '{}' verified via virsh dominfo.", vm_name);
@@ -98,9 +107,9 @@ pub fn launch_vm(vm_name: &str) -> io::Result<()> {
     }
     println!("\rHanding GPU over to {} now!                                    ", vm_name);
 
-    // 4. Run virsh start <vm-name>
+    // 4. Run virsh --connect qemu:///system start <vm-name>
     let status = Command::new("virsh")
-        .args(["start", vm_name])
+        .args(["--connect", "qemu:///system", "start", vm_name])
         .status()?;
 
     if status.success() {

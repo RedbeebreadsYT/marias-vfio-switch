@@ -1,5 +1,5 @@
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 
 #[derive(Debug, Clone)]
@@ -82,3 +82,43 @@ pub fn scan_gpus() -> io::Result<Vec<GpuInfo>> {
 
     Ok(gpus)
 }
+
+pub fn prompt_gpu_selection(gpus: &[GpuInfo]) -> io::Result<Vec<String>> {
+    if gpus.is_empty() {
+        return Ok(Vec::new());
+    }
+    if gpus.len() == 1 {
+        return Ok(vec![gpus[0].pci_address.clone()]);
+    }
+    println!("\n=== Detected GPUs (>1 detected) ===");
+    for (i, gpu) in gpus.iter().enumerate() {
+        println!("  [{}] PCI: {} (Vendor: {}, Device: {}, Group: {})", i + 1, gpu.pci_address, gpu.vendor_id, gpu.device_id, gpu.iommu_group.as_deref().unwrap_or("none"));
+    }
+    print!("\nSelect GPUs to pass through (e.g. 1,2 or 'all'): ");
+    io::stdout().flush()?;
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    let input = input.trim().to_lowercase();
+    let mut selected = Vec::new();
+    if input == "all" || input.is_empty() {
+        for g in gpus {
+            selected.push(g.pci_address.clone());
+        }
+    } else {
+        for part in input.split(',') {
+            let part = part.trim();
+            if let Ok(idx) = part.parse::<usize>() {
+                if idx >= 1 && idx <= gpus.len() {
+                    selected.push(gpus[idx - 1].pci_address.clone());
+                }
+            }
+        }
+    }
+    if selected.is_empty() {
+        if let Some(g) = gpus.first() {
+            selected.push(g.pci_address.clone());
+        }
+    }
+    Ok(selected)
+}
+

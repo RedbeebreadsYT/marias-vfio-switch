@@ -1,24 +1,36 @@
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::collections::HashSet;
 use crate::usb::UsbDevice;
 use crate::pci::GpuInfo;
 
-pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo]) -> io::Result<()> {
+pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo], selected_gpu_addresses: &[String]) -> io::Result<()> {
     let dir = Path::new("./generated");
     fs::create_dir_all(dir)?;
 
-    let has_nvidia = gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("10de"));
-    let has_amd = gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("1002"));
-    let has_intel = gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("8086"));
+    let filtered_gpus: Vec<&GpuInfo> = gpus.iter()
+        .filter(|g| selected_gpu_addresses.contains(&g.pci_address))
+        .collect();
 
+    let has_nvidia = filtered_gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("10de"));
+    let has_amd = filtered_gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("1002"));
+    let has_intel = filtered_gpus.iter().any(|g| g.vendor_id.to_lowercase().contains("8086"));
+
+    let selected_set: HashSet<&str> = selected_gpu_addresses.iter()
+        .map(String::as_str)
+        .collect();
     let mut pcis = Vec::new();
-    for g in gpus {
-        if g.siblings.is_empty() {
-            if !pcis.contains(&g.pci_address) { pcis.push(g.pci_address.clone()); }
-        } else {
-            for s in &g.siblings {
-                if !pcis.contains(s) { pcis.push(s.clone()); }
+    for g in filtered_gpus {
+        if !pcis.contains(&g.pci_address) {
+            pcis.push(g.pci_address.clone());
+        }
+        for sibling in &g.siblings {
+            let is_unselected_gpu = gpus.iter().any(|gpu| {
+                gpu.pci_address == *sibling && !selected_set.contains(sibling.as_str())
+            });
+            if !is_unselected_gpu && !pcis.contains(sibling) {
+                pcis.push(sibling.clone());
             }
         }
     }

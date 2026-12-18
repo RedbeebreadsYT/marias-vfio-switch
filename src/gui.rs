@@ -1,6 +1,6 @@
-use serde::Serialize;
+use serde::{Serialize, Deserialize};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use crate::{iommu, pci, display_manager, usb, generator};
 
@@ -33,6 +33,140 @@ pub struct SystemReport {
 pub struct VmStatus {
     pub name: String,
     pub hooks_installed: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct GpuSettings {
+    pub selected_pci_addresses: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct LogSettings {
+    pub enabled: bool,
+    pub dir_path: String,
+}
+
+fn get_gpu_config_path() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    Path::new(&home).join(".config").join("marias-vfio-switch").join("gpu_settings.json")
+}
+
+pub fn load_saved_gpu_config() -> Option<GpuSettings> {
+    let path = get_gpu_config_path();
+    let content = fs::read_to_string(path).ok()?;
+    if let Ok(settings) = serde_json::from_str::<GpuSettings>(&content) {
+        return Some(settings);
+    }
+    if let Ok(addrs) = serde_json::from_str::<Vec<String>>(&content) {
+        return Some(GpuSettings { selected_pci_addresses: addrs });
+    }
+    None
+}
+
+#[tauri::command]
+pub fn load_gpu_config() -> Vec<String> {
+    if let Some(settings) = load_saved_gpu_config() {
+        if !settings.selected_pci_addresses.is_empty() {
+            return settings.selected_pci_addresses;
+        }
+    }
+    let mut selected = Vec::new();
+    if let Ok(gpus) = pci::scan_gpus() {
+        if let Some(first) = gpus.first() {
+            selected.push(first.pci_address.clone());
+        }
+    }
+    let _ = save_gpu_config(selected.clone());
+    selected
+}
+
+#[tauri::command]
+pub fn save_gpu_config(selected_pci_addresses: Vec<String>) -> Result<(), String> {
+    let path = get_gpu_config_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let settings = GpuSettings { selected_pci_addresses };
+    let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    fs::write(&path, json).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn get_log_config_path() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    Path::new(&home).join(".config").join("marias-vfio-switch").join("log_settings.json")
+}
+
+#[tauri::command]
+pub fn load_log_config() -> LogSettings {
+    let path = get_log_config_path();
+    if let Ok(content) = fs::read_to_string(path) {
+        if let Ok(settings) = serde_json::from_str(&content) {
+            return settings;
+        }
+    }
+    LogSettings {
+        enabled: false,
+        dir_path: String::new(),
+    }
+}
+
+#[tauri::command]
+pub fn save_log_config(enabled: bool, dir_path: String) -> Result<String, String> {
+    let path = get_log_config_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let settings = LogSettings { enabled, dir_path };
+    let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    fs::write(path, json).map_err(|e| e.to_string())?;
+    Ok("Log settings saved successfully.".to_string())
+}
+
+#[tauri::command]
+pub fn pick_log_directory() -> Result<String, String> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    // Try kdialog first (KDE native)
+    if let Ok(out) = Command::new("kdialog").args(["--getexistingdirectory", &home]).output() {
+        if out.status.success() {
+            let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !dir.is_empty() {
+                return Ok(dir);
+            }
+        }
+    }
+    // Fall back to zenity
+    if let Ok(out) = Command::new("zenity").args(["--file-selection", "--directory"]).output() {
+        if out.status.success() {
+            let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !dir.is_empty() {
+                return Ok(dir);
+            }
+        }
+    }
+    Ok(home)
+}
+
+#[tauri::command]
+pub fn flush_logs_to_disk(dir_path: String, content: String, overwrite: bool) -> Result<String, String> {
+    if dir_path.trim().is_empty() {
+        return Err("Log directory path is empty.".to_string());
+    }
+    let dir = Path::new(&dir_path);
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let log_file = dir.join("marias-vfio-switch.log");
+    if overwrite {
+        fs::write(&log_file, &content).map_err(|e| e.to_string())?;
+    } else {
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_file)
+            .map_err(|e| e.to_string())?;
+        file.write_all(content.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    Ok(format!("Logs flushed to {:?}", log_file))
 }
 
 
@@ -147,7 +281,7 @@ pub fn get_vms() -> Vec<VmStatus> {
 }
 
 #[tauri::command]
-pub fn generate_configs(selected_indices: Vec<usize>) -> Result<String, String> {
+pub fn generate_configs(selected_indices: Vec<usize>, selected_gpu_addresses: Vec<String>) -> Result<String, String> {
     let usb_devs = usb::scan_usb_devices().map_err(|e| e.to_string())?;
     let gpus = pci::scan_gpus().map_err(|e| e.to_string())?;
 
@@ -158,8 +292,71 @@ pub fn generate_configs(selected_indices: Vec<usize>) -> Result<String, String> 
         }
     }
 
-    generator::generate_files(&selected_usb, &gpus).map_err(|e| e.to_string())?;
+    let effective_gpu_addresses = if selected_gpu_addresses.is_empty() {
+        gpus.iter().map(|g| g.pci_address.clone()).collect()
+    } else {
+        selected_gpu_addresses
+    };
+
+    generator::generate_files(&selected_usb, &gpus, &effective_gpu_addresses).map_err(|e| e.to_string())?;
     Ok("Successfully generated VFIO configs in ./generated/".to_string())
+}
+
+#[tauri::command]
+pub fn install_for_vm(vm_name: String) -> Result<String, String> {
+    if vm_name.trim().is_empty() {
+        return Err("Please select a target VM first.".to_string());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let status = Command::new("pkexec")
+        .arg(&exe)
+        .arg("--install")
+        .arg(&vm_name)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(format!("Successfully installed hooks & attached GPU for VM: {}", vm_name))
+    } else {
+        Err(format!("pkexec installation failed with status: {}", status))
+    }
+}
+
+#[tauri::command]
+pub fn uninstall_for_vm(vm_name: String) -> Result<String, String> {
+    if vm_name.trim().is_empty() {
+        return Err("Please select a target VM first.".to_string());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let status = Command::new("pkexec")
+        .arg(&exe)
+        .arg("--uninstall")
+        .arg(&vm_name)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(format!("Successfully uninstalled hooks and restored VM: {}", vm_name))
+    } else {
+        Err(format!("pkexec uninstallation failed with status: {}", status))
+    }
+}
+
+#[tauri::command]
+pub fn launch_vm(vm_name: String) -> Result<String, String> {
+    if vm_name.trim().is_empty() {
+        return Err("Please select a target VM first.".to_string());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let status = Command::new("pkexec")
+        .arg(&exe)
+        .arg("--launch")
+        .arg(&vm_name)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(format!("Successfully launched bare-metal VM: {}", vm_name))
+    } else {
+        Err(format!("pkexec launch failed with status: {}", status))
+    }
 }
 
 
@@ -174,7 +371,16 @@ pub fn run_gui() {
             get_system_report,
             get_usb_devices,
             get_vms,
-            generate_configs
+            generate_configs,
+            install_for_vm,
+            uninstall_for_vm,
+            launch_vm,
+            load_log_config,
+            save_log_config,
+            pick_log_directory,
+            flush_logs_to_disk,
+            load_gpu_config,
+            save_gpu_config
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

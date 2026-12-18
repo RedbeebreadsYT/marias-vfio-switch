@@ -1,9 +1,10 @@
-# marias-vfio-switch
+# marias-vfio-switch v0.9
 
-A lightweight, zero-external-dependency Rust CLI for inspecting Linux hardware topology, auditing single-GPU VFIO readiness, and deploying/launching safe libvirt passthrough VMs.
+A lightweight, zero-external-dependency Rust CLI and Tauri v2 Desktop GUI for inspecting Linux hardware topology, auditing single-GPU VFIO readiness, and deploying/launching safe libvirt passthrough VMs.
 
 ## Features
 - **Zero External Dependencies:** Built strictly on the Rust standard library (`std::fs`, `std::process`, `std::io`) with instant compile times.
+- **Tauri v2 Desktop GUI (`--gui`):** Interactive dashboard with hardware topology, pre-flight safety audits, USB peripheral selection, and native `pkexec` privilege escalation for installing hooks and launching VMs.
 - **Multi-Vendor GPU Support:** Automatically detects NVIDIA (`nvidia`), AMD (`amdgpu`), and Intel Arc (`i915`/`xe`) GPUs along with their companion IOMMU group devices.
 - **Pre-Flight Safety Audit:** Verifies IOMMU group isolation, `vfio-pci` module availability, `virtqemud`/`libvirtd` status, and SELinux enforcement mode.
 - **Interactive USB Peripheral Picker:** Tags internal motherboard controllers (`[internal]`) and exports selected USB and PCI `<hostdev>` XML blocks into `./generated/`.
@@ -12,6 +13,9 @@ A lightweight, zero-external-dependency Rust CLI for inspecting Linux hardware t
 
 ## Usage
 ```bash
+# Launch the v0.9 Tauri desktop GUI
+cargo run -- --gui
+
 # Dry-run hardware scan and hook/XML generation (safe, read-only)
 cargo run
 

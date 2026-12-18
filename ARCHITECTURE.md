@@ -21,5 +21,6 @@
 3. **Never call `virsh` inside libvirt hooks:** Calling `virsh` from `start.sh` or `revert.sh` deadlocks the libvirt daemon socket.
 4. **Always pass `--connect qemu:///system`:** Ensures `virsh` queries system-level VMs rather than user-session VMs.
 
-## Roadmap: v1.0 Tauri v2 GUI
-- Wrap existing `iommu`, `pci`, `preflight`, `usb`, `generator`, `installer`, and `launcher` functions into `#[tauri::command]` endpoints without rewriting core logic.
+## Roadmap: v0.9 Tauri v2 GUI (Completed)
+- Wrap existing `iommu`, `pci`, `preflight`, `usb`, `generator`, `installer`, and `launcher` functions into `#[tauri::command]` endpoints.
+- Added native desktop password dialog integration via `pkexec` for secure installation (`--install`), uninstallation (`--uninstall`), and bare-metal VM launching (`--launch`).

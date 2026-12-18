@@ -8,6 +8,61 @@ mod installer;
 mod launcher;
 mod gui;
 
+fn get_or_prompt_gpus(gpus: &[pci::GpuInfo]) -> Vec<String> {
+    let saved = gui::load_gpu_config();
+    if !saved.is_empty() {
+        let valid: Vec<String> = saved.into_iter()
+            .filter(|addr| gpus.iter().any(|g| &g.pci_address == addr))
+            .collect();
+        if !valid.is_empty() {
+            return valid;
+        }
+    }
+
+    if gpus.is_empty() {
+        return Vec::new();
+    }
+
+    if gpus.len() == 1 {
+        let single = vec![gpus[0].pci_address.clone()];
+        let _ = gui::save_gpu_config(single.clone());
+        return single;
+    }
+
+    println!("\n=== Detected GPUs ===");
+    for (i, gpu) in gpus.iter().enumerate() {
+        println!("  [{}] PCI: {} | Vendor: {} | Device: {} | Driver: {} | Group: {}",
+            i + 1, gpu.pci_address, gpu.vendor_id, gpu.device_id, gpu.driver.as_deref().unwrap_or("none"), gpu.iommu_group.as_deref().unwrap_or("none"));
+    }
+    print!("\nMultiple GPUs detected. Select GPU(s) for passthrough (e.g. 1,2 or '1'): ");
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    let mut input = String::new();
+    if std::io::stdin().read_line(&mut input).is_ok() {
+        let input = input.trim();
+        let mut selected = Vec::new();
+        if input.is_empty() {
+            selected.push(gpus[0].pci_address.clone());
+        } else {
+            for part in input.split(',') {
+                let part = part.trim();
+                if let Ok(idx) = part.parse::<usize>() {
+                    if idx >= 1 && idx <= gpus.len() {
+                        selected.push(gpus[idx - 1].pci_address.clone());
+                    }
+                }
+            }
+        }
+        if selected.is_empty() {
+            selected.push(gpus[0].pci_address.clone());
+        }
+        let _ = gui::save_gpu_config(selected.clone());
+        selected
+    } else {
+        vec![gpus[0].pci_address.clone()]
+    }
+}
+
 fn print_help() {
     println!("=== marias-vfio-switch v0.9 Usage ===");
     println!("Usage: marias-vfio-switch [COMMAND] [ARGS]");
@@ -69,7 +124,8 @@ fn main() {
                 let gpus = pci::scan_gpus().unwrap_or_default();
                 let usb_devs = usb::scan_usb_devices().unwrap_or_default();
 
-                if let Err(e) = generator::generate_files(&usb_devs, &gpus) {
+                let selected_gpus = get_or_prompt_gpus(&gpus);
+                if let Err(e) = generator::generate_files(&usb_devs, &gpus, &selected_gpus) {
                     eprintln!("Failed to generate VFIO script/XML files: {}", e);
                     std::process::exit(1);
                 }
@@ -94,7 +150,8 @@ fn main() {
                 let gpus = pci::scan_gpus().unwrap_or_default();
                 let usb_devs = usb::scan_usb_devices().unwrap_or_default();
 
-                let _ = generator::generate_files(&usb_devs, &gpus);
+                let selected_gpus = get_or_prompt_gpus(&gpus);
+                let _ = generator::generate_files(&usb_devs, &gpus, &selected_gpus);
 
                 if let Err(e) = installer::uninstall_hooks(vm_name) {
                     eprintln!("Failed to uninstall libvirt hooks and devices: {}", e);
@@ -116,7 +173,8 @@ fn main() {
                 let gpus = pci::scan_gpus().unwrap_or_default();
                 let usb_devs = usb::scan_usb_devices().unwrap_or_default();
 
-                if let Err(e) = generator::generate_files(&usb_devs, &gpus) {
+                let selected_gpus = get_or_prompt_gpus(&gpus);
+                if let Err(e) = generator::generate_files(&usb_devs, &gpus, &selected_gpus) {
                     eprintln!("Failed to generate VFIO script files: {}", e);
                     std::process::exit(1);
                 }
@@ -194,7 +252,8 @@ fn main() {
         }
     };
 
-    if let Err(e) = generator::generate_files(&selected_usb, &gpus) {
+    let selected_gpus = get_or_prompt_gpus(&gpus);
+    if let Err(e) = generator::generate_files(&selected_usb, &gpus, &selected_gpus) {
         eprintln!("Failed to generate VFIO script files: {}", e);
     }
 

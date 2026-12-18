@@ -17,10 +17,14 @@ fn maybe_elevate_for_gui() {
     if euid == 0 {
         return;
     }
-    let exe = std::env::current_exe()
+    let is_appimage = std::env::var("APPIMAGE").is_ok();
+    let exe = std::env::var("APPIMAGE")
+        .map(std::path::PathBuf::from)
+        .or_else(|_| std::env::current_exe())
         .unwrap_or_else(|_| std::path::PathBuf::from(std::env::args_os().next().unwrap()));
     let mut cmd = std::process::Command::new("pkexec");
-    cmd.arg("env");
+    cmd.arg("env")
+        .args(if is_appimage { vec!["APPIMAGE_EXTRACT_AND_RUN=1"] } else { vec![] });
     for key in [
         "DISPLAY",
         "WAYLAND_DISPLAY",

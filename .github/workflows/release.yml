@@ -17,7 +17,7 @@ jobs:
       - name: Install Qt6 & RPM Build Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y qt6-base-dev pkg-config build-essential rpm fuse libfuse2
+          sudo apt-get install -y qt6-base-dev libqt6svg6 pkg-config build-essential rpm fuse libfuse2
 
       - name: Install Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -46,8 +46,6 @@ jobs:
           gh release download continuous --repo linuxdeploy/linuxdeploy --pattern "*x86_64.AppImage"
           gh release download continuous --repo linuxdeploy/linuxdeploy-plugin-qt --pattern "*x86_64.AppImage"
           chmod +x linuxdeploy*-x86_64.AppImage
-          mv linuxdeploy-plugin-qt-x86_64.AppImage linuxdeploy-plugin-qt
-          export PATH="$PWD:$PATH"
           export APPIMAGE_EXTRACT_AND_RUN=1
           export QMAKE=$(command -v qmake6 || echo /usr/lib/qt6/bin/qmake)
           ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage
@@ -60,4 +58,3 @@ jobs:
           files: |
             target/generate-rpm/*.rpm
             *.AppImage
-

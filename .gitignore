@@ -31,3 +31,7 @@ rustc-ice-*.txt
 /generated
 /reference
 /backups
+
+AppDir/
+*.AppImage
+*.rpm

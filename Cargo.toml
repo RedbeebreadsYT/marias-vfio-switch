@@ -10,3 +10,10 @@ serde_json = "1.0"
 [build-dependencies]
 cc = "1"
 pkg-config = "0.3"
+
+[package.metadata.generate-rpm]
+assets = [
+    { source = "target/release/marias-vfio-switch", dest = "/usr/bin/marias-vfio-switch", mode = "0755" },
+    { source = "packaging/marias-vfio-switch.desktop", dest = "/usr/share/applications/marias-vfio-switch.desktop", mode = "0644" },
+]
+requires = { qt6-qtbase-gui = "*", polkit = "*" }

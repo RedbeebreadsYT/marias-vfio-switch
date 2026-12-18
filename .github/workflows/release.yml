@@ -1,0 +1,55 @@
+name: Build & Release RPM and AppImage
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt6 & RPM Build Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev pkg-config build-essential rpm fuse libfuse2
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-generate-rpm
+        run: cargo install cargo-generate-rpm
+
+      - name: Build Release Binary
+        run: cargo build --release
+
+      - name: Build .rpm Package
+        run: cargo generate-rpm
+
+      - name: Build .AppImage Package
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp target/release/marias-vfio-switch AppDir/usr/bin/
+          cp packaging/marias-vfio-switch.desktop AppDir/usr/share/applications/
+          if [ -f logo.png ]; then
+            cp logo.png AppDir/usr/share/icons/hicolor/256x256/apps/marias-vfio-switch.png
+          else
+            python3 -c 'import zlib,struct; w=h=64; raw=b"".join(b"\x00"+b"\x3d\xae\xe9\xff"*w for _ in range(h)); chunk=lambda t,d: struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d)&0xffffffff); open("AppDir/usr/share/icons/hicolor/256x256/apps/marias-vfio-switch.png","wb").write(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b""))'
+          fi
+          curl -fL -o linuxdeploy-x86_64.AppImage https://github.com
+          curl -fL -o linuxdeploy-plugin-qt-x86_64.AppImage https://github.com
+          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          QMAKE=/usr/bin/qmake6 ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage
+
+      - name: Upload Packages to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            target/generate-rpm/*.rpm
+            *.AppImage

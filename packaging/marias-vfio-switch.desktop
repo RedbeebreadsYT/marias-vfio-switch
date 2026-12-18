@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Maria's VFIO Switch
+Comment=Single-GPU & Multi-GPU VFIO Passthrough Manager
+Exec=marias-vfio-switch --gui
+Icon=marias-vfio-switch
+Categories=System;Utility;
+Terminal=false

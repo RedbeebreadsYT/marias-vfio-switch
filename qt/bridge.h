@@ -32,9 +32,12 @@ const char *vfio_check_updates(void);
 const char *vfio_reset_defaults(void);
 char *vfio_list_drives(void);
 char *vfio_save_drive_config(const char *json);
+char *vfio_mount_drive(const char *device);
+char *vfio_fix_and_mount_drives(void);
 void rust_free_string(const char *ptr);
 
 #ifdef __cplusplus
 }
 #endif
+
 

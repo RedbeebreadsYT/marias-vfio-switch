@@ -112,6 +112,15 @@ public:
             onAddCustomFolder();
         });
 
+        QPushButton *fixAndMountDrivesButton = new QPushButton(QStringLiteral("Fix & Mount Drives"), this);
+        ui.horizontalLayout_drivesActions->insertWidget(0, fixAndMountDrivesButton);
+        connect(fixAndMountDrivesButton, &QPushButton::clicked, this, [this]() {
+            logLine("Fix & Mount Drives requested...");
+            QString resp = takeRustString(vfio_fix_and_mount_drives());
+            logLine("Fix & Mount Drives results:\n" + resp);
+            loadDrives();
+        });
+
         logFlushTimer.setInterval(4000);
         logFlushTimer.setSingleShot(false);
         connect(&logFlushTimer, &QTimer::timeout, this, [this]() { flushLogs(false); });
@@ -378,23 +387,61 @@ private:
 
         for (const QJsonValue &v : arr) {
             QString path;
+            QString device;
+            QString label;
+            QString fstype;
+            QString size;
+            bool mounted = true;
             bool enabled = true;
+
             if (v.isString()) {
                 path = v.toString();
             } else if (v.isObject()) {
                 QJsonObject o = v.toObject();
                 path = o.value("path").toString();
+                device = o.value("device").toString();
+                label = o.value("label").toString();
+                fstype = o.value("fstype").toString();
+                size = o.value("size").toString();
+                mounted = o.value("mounted").toBool(true);
                 enabled = o.value("enabled").toBool(true);
             }
             if (path.isEmpty()) continue;
 
-            QCheckBox *cb = new QCheckBox(path);
+            QWidget *rowWidget = new QWidget(this);
+            QHBoxLayout *rowLayout = new QHBoxLayout(rowWidget);
+            rowLayout->setContentsMargins(0, 0, 0, 0);
+
+            QString displayText = path;
+            if (!label.isEmpty()) {
+                displayText = QString("%1 (%2)").arg(path, label);
+            }
+            if (!size.isEmpty()) {
+                displayText += QString(" [%1]").arg(size);
+            }
+            if (!mounted) {
+                displayText += QString(" [Unmounted]");
+            }
+
+            QCheckBox *cb = new QCheckBox(displayText, rowWidget);
             cb->setChecked(enabled);
             connect(cb, &QCheckBox::toggled, this, [this](bool) {
                 persistDriveSelection();
             });
+            rowLayout->addWidget(cb, 1);
 
-            layout->addWidget(cb);
+            if (!mounted && !device.isEmpty()) {
+                QPushButton *mountBtn = new QPushButton(QStringLiteral("Mount / Repair"), rowWidget);
+                connect(mountBtn, &QPushButton::clicked, this, [this, device]() {
+                    logLine("Mount / Repair requested for device: " + device);
+                    QString resp = takeRustString(vfio_mount_drive(device.toUtf8().constData()));
+                    logLine("Mount / Repair response for " + device + ": " + resp);
+                    loadDrives();
+                });
+                rowLayout->addWidget(mountBtn);
+            }
+
+            layout->addWidget(rowWidget);
             driveItems.push_back(DriveItem{path, enabled, cb});
         }
         layout->addStretch(1);

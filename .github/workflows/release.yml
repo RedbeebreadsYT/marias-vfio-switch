@@ -48,18 +48,7 @@ jobs:
             python3 -c 'import zlib,struct; w=h=64; raw=b"".join(b"\x00"+b"\x3d\xae\xe9\xff"*w for _ in range(h)); chunk=lambda t,d: struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d)&0xffffffff); open("AppDir/usr/share/icons/hicolor/256x256/apps/marias-vfio-switch.png","wb").write(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b""))'
           fi
 
-          cat << 'APPRUN' > custom-apprun.sh
-          #!/bin/bash
-          HERE="$(dirname "$(readlink -f "${0}")")"
-          export LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH}"
-          export QT_PLUGIN_PATH="${HERE}/usr/plugins"
-          export QML2_IMPORT_PATH="${HERE}/usr/qml"
-          if [ $# -eq 0 ]; then
-              exec "${HERE}/usr/bin/marias-vfio-switch" --gui
-          else
-              exec "${HERE}/usr/bin/marias-vfio-switch" "$@"
-          fi
-          APPRUN
+          printf '#!/bin/bash\nHERE="$(dirname "$(readlink -f "${0}")")"\nexport LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH}"\nexport QT_PLUGIN_PATH="${HERE}/usr/plugins"\nexport QML2_IMPORT_PATH="${HERE}/usr/qml"\nif [ $# -eq 0 ]; then\n    exec "${HERE}/usr/bin/marias-vfio-switch" --gui\nelse\n    exec "${HERE}/usr/bin/marias-vfio-switch" "$@"\nfi\n' > custom-apprun.sh
           chmod +x custom-apprun.sh
 
           gh release download continuous --repo linuxdeploy/linuxdeploy --pattern "*x86_64.AppImage"

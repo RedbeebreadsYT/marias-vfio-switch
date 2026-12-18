@@ -5,7 +5,7 @@ use std::os::raw::c_char;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::{display_manager, generator, iommu, pci, preflight, usb};
+use crate::{display_manager, drives, generator, iommu, pci, preflight, usb};
 
 unsafe extern "C" {
     fn geteuid() -> u32;
@@ -1201,4 +1201,43 @@ pub fn load_gpu_config() -> Vec<String> {
 
 pub fn save_gpu_config(selected_pci_addresses: Vec<String>) -> Result<(), String> {
     save_gpu_config_internal(selected_pci_addresses)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vfio_list_drives() -> *mut c_char {
+    let list = drives::scan_drives();
+    let json = serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string());
+    to_c_string(json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vfio_save_drive_config(json: *const c_char) -> *mut c_char {
+    let raw = match cstr_to_string(json) {
+        Ok(s) => s,
+        Err(e) => return json_error(e),
+    };
+    match drives::save_drive_config_internal(&raw) {
+        Ok(msg) => json_ok_message(msg),
+        Err(e) => json_error(e),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vfio_mount_drive(device: *const c_char) -> *mut c_char {
+    let dev = match cstr_to_string(device) {
+        Ok(s) => s,
+        Err(e) => return json_error(e),
+    };
+    match drives::mount_or_repair_drive(&dev) {
+        Ok(msg) => json_ok_message(msg),
+        Err(e) => json_error(e),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vfio_fix_and_mount_drives() -> *mut c_char {
+    match drives::fix_and_mount_all_drives() {
+        Ok(msg) => json_ok_message(msg),
+        Err(e) => json_error(e),
+    }
 }

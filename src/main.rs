@@ -6,6 +6,7 @@ mod usb;
 mod generator;
 mod installer;
 mod launcher;
+mod drives;
 mod gui;
 
 unsafe extern "C" {

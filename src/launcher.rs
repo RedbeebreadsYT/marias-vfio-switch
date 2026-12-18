@@ -97,6 +97,14 @@ pub fn launch_vm(vm_name: &str) -> io::Result<()> {
         std::process::exit(1);
     }
     println!("[+] VFIO hooks verified for VM '{}'.", vm_name);
+    // 2.5 Verify shared drives are mounted
+    if let Err(e) = crate::drives::verify_drives_mounted() {
+        eprintln!("[!] Error: {}", e);
+        eprintln!("    Please run Fix & Mount Drives first.");
+        std::process::exit(1);
+    }
+    println!("[+] All enabled shared drives verified as mounted.");
+
 
     // 3. 3-second countdown
     println!();

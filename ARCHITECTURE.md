@@ -1,8 +1,8 @@
-# Architecture & Developer Guide (`marias-vfio-switch v1.1.0`)
+# Architecture & Developer Guide (`marias-vfio-switch v1.2.0`)
 
 ## Design Philosophy
 - **Zero Runtime Dependencies (Core CLI):** All hardware scanning, pre-flight auditing, hook generation, and libvirt orchestration rely exclusively on the Rust standard library (`std::fs`, `std::process`, `std::io`).
-- **Native GUI, Thin Bridge:** The v1.1.0 desktop GUI is a native Qt6 Widgets app compiled by `build.rs` (`cc` + `pkg-config` + `uic`). The Qt layer is UI-only; all system logic stays in the existing Rust core modules.
+- **Native GUI, Thin Bridge:** The v1.2.0 desktop GUI is a native Qt6 Widgets app compiled by `build.rs` (`cc` + `pkg-config` + `uic`). The Qt layer is UI-only; all system logic stays in the existing Rust core modules.
 - **Safety First:** Read-only operations by default (`scan` / `--status`). Mutating actions (`--install`) always create timestamped backups in `./backups/` before touching `/etc/libvirt/hooks`.
 
 ## Module Map (`src/`)
@@ -17,7 +17,7 @@
 - `src/launcher.rs`: Queries `qemu:///system` via `virsh`, verifies hook installation, and starts the target VM after a 3-second countdown.
 - `src/gui.rs`: Rust-side GUI bridge/state adapter. Exposes `extern "C"` JSON/string functions consumed by the Qt C++ bridge and reuses the existing core modules (`pci`, `usb`, `generator`, `iommu`, `display_manager`) plus `pkexec`-based privileged actions.
 
-## Qt GUI (v1.1.0)
+## Qt GUI (v1.2.0)
 - `qt/mainwindow.ui`: Qt Designer-editable UI (`QMainWindow`, `QStackedWidget` tabs: Overview / USB Devices / Shared Drives / Virtual Machine / Settings / Advanced / About). Native widgets include `QCheckBox` GPU/USB/Drive toggles, `QComboBox` VM selector, action `QPushButton`s, and a bottom `QPlainTextEdit` console.
 - `qt/bridge.h` / `qt/bridge.cpp`: C++ Qt bridge compiled by `build.rs`. It renders scan results, wires UI signals, logs USB/Drive toggle events immediately, persists selections by calling Rust (`save_gpu_config`, `vfio_save_drive_config`) on toggle, and manages log flushing.
 - `build.rs`: Runs `uic-qt6`/`uic` to generate `ui_mainwindow.h`, then compiles the bridge against `Qt6Widgets` via `pkg-config`.

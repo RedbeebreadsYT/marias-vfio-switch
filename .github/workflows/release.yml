@@ -28,14 +28,18 @@ jobs:
       - name: Build Release Binary
         run: cargo build --release
 
-      - name: Build .rpm Package
-        run: cargo generate-rpm
-
-      - name: Build .AppImage Package
+      - name: Build & Package .rpm and .appimage
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          VER=$(grep '^version =' Cargo.toml | head -n 1 | cut -d '"' -f 2)
+          mkdir -p release-assets AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+
+          # 1. Build .rpm
+          cargo generate-rpm
+          cp target/generate-rpm/*.rpm "release-assets/marias-vfio-switch-${VER}-1.x86_64.rpm"
+
+          # 2. Build .appimage
           cp target/release/marias-vfio-switch AppDir/usr/bin/
           cp packaging/marias-vfio-switch.desktop AppDir/usr/share/applications/
           if [ -f logo.png ]; then
@@ -49,12 +53,10 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1
           export QMAKE=$(command -v qmake6 || echo /usr/lib/qt6/bin/qmake)
           ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage
+          mv Maria*.AppImage "release-assets/marias-vfio-switch-${VER}-1.x86_64.appimage"
 
       - name: Upload Packages to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          fail_on_unmatched_files: false
-          files: |
-            target/generate-rpm/*.rpm
-            *.AppImage
+          files: release-assets/*

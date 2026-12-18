@@ -1195,43 +1195,9 @@ int marias_gui_run(void) {
     char *argv[] = { nullptr };
     QApplication app(argc, argv);
     QApplication::setApplicationName("Maria's VFIO Switch");
-    QApplication::setApplicationVersion("1.1.0");
+    QApplication::setApplicationVersion("1.2.0");
 
     MainWindow w;
     w.show();
     return app.exec();
 }
-
-extern "C" {
-char *vfio_list_drives(void) {
-    QJsonArray arr;
-    QString home = QString::fromLocal8Bit(qgetenv("HOME"));
-    if (!home.isEmpty()) {
-        QJsonObject o;
-        o["path"] = home;
-        o["enabled"] = true;
-        arr.append(o);
-    }
-    QByteArray data = QJsonDocument(arr).toJson(QJsonDocument::Compact);
-    char *buf = static_cast<char *>(malloc(data.size() + 1));
-    if (buf) {
-        std::memcpy(buf, data.constData(), data.size());
-        buf[data.size()] = '\0';
-    }
-    return buf;
-}
-
-char *vfio_save_drive_config(const char *json) {
-    Q_UNUSED(json);
-    QJsonObject resp;
-    resp["message"] = QStringLiteral("Drive configuration saved.");
-    QByteArray data = QJsonDocument(resp).toJson(QJsonDocument::Compact);
-    char *buf = static_cast<char *>(malloc(data.size() + 1));
-    if (buf) {
-        std::memcpy(buf, data.constData(), data.size());
-        buf[data.size()] = '\0';
-    }
-    return buf;
-}
-}
-

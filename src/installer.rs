@@ -267,9 +267,28 @@ pub fn attach_devices(vm_name: &str) -> io::Result<()> {
         }
     };
 
+    // 1. Strip ALL existing PCI <hostdev>, USB <hostdev>, and <filesystem type='mount'> entries from domain XML
+    let cleaned_xml = strip_passthrough_devices(&vm_xml);
     let generated_dir = Path::new("./generated");
+    let clean_xml_path = generated_dir.join("temp_clean.xml");
+    fs::write(&clean_xml_path, &cleaned_xml)?;
+
+    let define_output = Command::new("virsh")
+        .args(["--connect", "qemu:///system", "define", clean_xml_path.to_str().unwrap_or("")])
+        .output()?;
+    let _ = fs::remove_file(&clean_xml_path);
+
+    if define_output.status.success() {
+        println!("[+] Successfully synchronized VM XML (stripped stale passthrough/fs devices) for '{}'.", vm_name);
+    } else {
+        let stderr = String::from_utf8_lossy(&define_output.stderr);
+        eprintln!("[WARN] Failed to define cleaned VM XML: {}", stderr.trim());
+    }
+
+    // 2. Collect newly generated device blocks (PCI, USB, FS)
     let pci_xml_path = generated_dir.join("libvirt-pci.xml");
     let usb_xml_path = generated_dir.join("libvirt-usb.xml");
+    let fs_xml_path = generated_dir.join("libvirt-fs.xml");
 
     let mut blocks = Vec::new();
     if pci_xml_path.exists() {
@@ -280,14 +299,18 @@ pub fn attach_devices(vm_name: &str) -> io::Result<()> {
         let content = fs::read_to_string(&usb_xml_path)?;
         blocks.extend(extract_hostdev_blocks(&content));
     }
+    if fs_xml_path.exists() {
+        let content = fs::read_to_string(&fs_xml_path)?;
+        blocks.extend(extract_filesystem_blocks(&content));
+    }
 
     if blocks.is_empty() {
-        println!("[INFO] No generated PCI or USB hostdev XML blocks found in ./generated/.");
+        println!("[INFO] No generated PCI, USB, or filesystem XML blocks found in ./generated/ to attach.");
         return Ok(());
     }
 
     let temp_xml_path = generated_dir.join("temp_hostdev.xml");
-    let mut current_vm_xml = vm_xml;
+    let mut current_vm_xml = dump_vm_xml(vm_name).unwrap_or(cleaned_xml);
 
     for block in blocks {
         if is_device_already_attached(&current_vm_xml, &block) {
@@ -302,7 +325,7 @@ pub fn attach_devices(vm_name: &str) -> io::Result<()> {
             .output()?;
 
         if output.status.success() {
-            println!("[+] Successfully attached hostdev device to VM '{}' via virsh.", vm_name);
+            println!("[+] Successfully attached device to VM '{}' via virsh.", vm_name);
             if let Ok(new_xml) = dump_vm_xml(vm_name) {
                 current_vm_xml = new_xml;
             }
@@ -313,8 +336,45 @@ pub fn attach_devices(vm_name: &str) -> io::Result<()> {
     }
 
     let _ = fs::remove_file(&temp_xml_path);
-    println!("[+] Device attachment process completed for VM '{}'!", vm_name);
+    println!("[+] Device attachment and synchronization process completed for VM '{}'!", vm_name);
     Ok(())
+}
+
+fn strip_passthrough_devices(xml: &str) -> String {
+    let mut result = xml.to_string();
+    while let Some(start) = result.find("<hostdev") {
+        if let Some(end) = result[start..].find("</hostdev>") {
+            let abs_end = start + end + "</hostdev>".len();
+            result.replace_range(start..abs_end, "");
+        } else {
+            break;
+        }
+    }
+    while let Some(start) = result.find("<filesystem") {
+        if let Some(end) = result[start..].find("</filesystem>") {
+            let abs_end = start + end + "</filesystem>".len();
+            result.replace_range(start..abs_end, "");
+        } else {
+            break;
+        }
+    }
+    result
+}
+
+pub fn extract_filesystem_blocks(xml_content: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut search_idx = 0;
+    while let Some(start) = xml_content[search_idx..].find("<filesystem") {
+        let abs_start = search_idx + start;
+        if let Some(end) = xml_content[abs_start..].find("</filesystem>") {
+            let abs_end = abs_start + end + "</filesystem>".len();
+            blocks.push(xml_content[abs_start..abs_end].to_string());
+            search_idx = abs_end;
+        } else {
+            break;
+        }
+    }
+    blocks
 }
 
 fn dump_vm_xml(vm_name: &str) -> io::Result<String> {

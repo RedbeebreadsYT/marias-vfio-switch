@@ -58,8 +58,9 @@ pub fn scan_usb_devices() -> io::Result<Vec<UsbDevice>> {
             .map(|s| s.trim().to_string())
             .unwrap_or_else(|_| "Unknown Product".to_string());
 
-        // Tag internal motherboard devices (such as vendor 0x048d or Bluetooth radios) as [internal]
+        // Tag internal motherboard devices (such as vendor 0x048d, 0x0bda or Bluetooth radios) as [internal]
         let is_internal = vendor_id.to_lowercase() == "048d"
+            || vendor_id.to_lowercase() == "0bda"
             || product.to_lowercase().contains("bluetooth")
             || manufacturer.to_lowercase().contains("bluetooth")
             || device_class.to_lowercase() == "e0";

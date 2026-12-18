@@ -74,8 +74,22 @@ pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo], selected_gpu_
         revert.push_str("\nmodprobe nvidia nvidia_uvm nvidia_modeset nvidia_drm 2>/dev/null || true\nsystemctl start nvidia-persistenced.service nvidia-powerd.service 2>/dev/null || true\n");
     }
 
-    revert.push_str("\nsystemctl isolate graphical.target\n");
+    revert.push_str("\nsystemctl start --no-block graphical.target 2>/dev/null || true\n");
     fs::write(dir.join("revert.sh"), revert)?;
+
+    // libvirt-fs.xml
+    let saved_drives = crate::drives::load_saved_drive_config();
+    let enabled_drives: Vec<_> = saved_drives.iter().filter(|d| d.enabled && !d.path.is_empty()).collect();
+    let mut fs_xml = String::from("<!-- libvirt filesystem (VirtIO-FS) passthrough XML -->\n<devices>\n");
+    for (i, d) in enabled_drives.iter().enumerate() {
+        let target_name = format!("drive{}", i + 1);
+        fs_xml.push_str(&format!(
+            "  <filesystem type='mount' accessmode='passthrough'>\n    <driver type='virtiofs'/>\n    <source dir='{}'/>\n    <target dir='{}'/>\n  </filesystem>\n",
+            d.path, target_name
+        ));
+    }
+    fs_xml.push_str("</devices>\n");
+    fs::write(dir.join("libvirt-fs.xml"), if enabled_drives.is_empty() { String::new() } else { fs_xml })?;
 
     // libvirt-usb.xml
     let mut xml = String::from("<!-- libvirt USB hostdev passthrough XML -->\n<devices>\n");

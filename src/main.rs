@@ -15,23 +15,40 @@ unsafe extern "C" {
 
 fn maybe_elevate_for_gui() {
     let euid = unsafe { geteuid() };
-    if euid == 0 {
+    if euid != 0 {
+        // Not root
+    } else {
         return;
     }
     let is_appimage = std::env::var("APPIMAGE").is_ok();
-    let exe = std::env::var("APPIMAGE")
-        .map(std::path::PathBuf::from)
-        .or_else(|_| std::env::current_exe())
-        .unwrap_or_else(|_| std::path::PathBuf::from(std::env::args_os().next().unwrap()));
+    let exe = if is_appimage {
+        let current = std::env::current_exe()
+            .unwrap_or_else(|_| std::path::PathBuf::from(std::env::args_os().next().unwrap()));
+        let elevated_path = std::path::Path::new("/tmp/marias-vfio-switch-elevated");
+        if std::fs::copy(&current, elevated_path).is_ok() {
+            use std::os::unix::fs::PermissionsExt;
+            if let Ok(metadata) = std::fs::metadata(elevated_path) {
+                let mut perms = metadata.permissions();
+                perms.set_mode(0o755);
+                let _ = std::fs::set_permissions(elevated_path, perms);
+            }
+            elevated_path.to_path_buf()
+        } else {
+            current
+        }
+    } else {
+        std::env::current_exe()
+            .unwrap_or_else(|_| std::path::PathBuf::from(std::env::args_os().next().unwrap()))
+    };
+
     let mut cmd = std::process::Command::new("pkexec");
     cmd.arg("env")
-        .args(if is_appimage { vec!["APPIMAGE_EXTRACT_AND_RUN=1"] } else { vec![] });
+        .arg("QT_QPA_PLATFORM=xcb");
     for key in [
         "DISPLAY",
         "WAYLAND_DISPLAY",
         "XDG_RUNTIME_DIR",
         "XDG_SESSION_TYPE",
-        "QT_QPA_PLATFORM",
         "XAUTHORITY",
         "DBUS_SESSION_BUS_ADDRESS",
         "XDG_CURRENT_DESKTOP",

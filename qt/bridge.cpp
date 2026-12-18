@@ -670,7 +670,7 @@ private:
             QString pid = o.value("product_id").toString();
             item.label = QString("%1 %2  [%3:%4]  (%5)%6")
                              .arg(manufacturer, product, vid, pid, item.sysName,
-                                  item.isInternal ? "  [internal]" : "  [external]");
+                                  item.isInternal ? "  [internal - risky for boot]" : "  [external]");
 
             QCheckBox *cb = new QCheckBox(item.label);
             bool checked = hasExisting ? previouslyChecked.contains(item.sysName) : !item.isInternal;
@@ -1195,7 +1195,7 @@ int marias_gui_run(void) {
     char *argv[] = { nullptr };
     QApplication app(argc, argv);
     QApplication::setApplicationName("Maria's VFIO Switch");
-    QApplication::setApplicationVersion("1.2.0");
+    QApplication::setApplicationVersion("1.3.0");
 
     MainWindow w;
     w.show();

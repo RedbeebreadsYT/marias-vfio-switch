@@ -30,8 +30,11 @@ const char *rust_get_nested_virtualization_status_json(void);
 const char *rust_set_nested_virtualization(int enabled);
 const char *vfio_check_updates(void);
 const char *vfio_reset_defaults(void);
+char *vfio_list_drives(void);
+char *vfio_save_drive_config(const char *json);
 void rust_free_string(const char *ptr);
 
 #ifdef __cplusplus
 }
 #endif
+

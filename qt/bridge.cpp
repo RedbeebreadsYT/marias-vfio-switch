@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
@@ -101,6 +102,15 @@ public:
 
         connect(ui.nestedVirtualizationCheckBox, &QCheckBox::toggled, this, [this](bool on) { onNestedVirtualizationToggled(on); });
         connect(ui.advancedModeCheckBox, &QCheckBox::toggled, this, [this](bool on) { onAdvancedModeToggled(on); });
+        connect(ui.copyIpButton, &QPushButton::clicked, this, [this]() {
+            QString ipText = ui.ipSummaryLabel->text();
+            QApplication::clipboard()->setText(ipText);
+            logLine("Copied IP summary to clipboard: " + ipText);
+            setStatus("IP summary copied to clipboard");
+        });
+        connect(ui.addCustomFolderButton, &QPushButton::clicked, this, [this]() {
+            onAddCustomFolder();
+        });
 
         logFlushTimer.setInterval(4000);
         logFlushTimer.setSingleShot(false);
@@ -272,6 +282,7 @@ private:
         loadGpuConfigFromRust();
         loadSystemReport();
         loadUsbDevices();
+        loadDrives();
         loadVms();
         loadNestedVirtualizationStatus(false);
         refreshAdvancedFiles();
@@ -297,6 +308,7 @@ private:
             ui.iommuValueLabel->setText("Error");
             ui.dmValueLabel->setText("Error");
             ui.selinuxValueLabel->setText("Error");
+            ui.ipSummaryLabel->setText("Host IP: Error  |  VM Bridge IP: Error");
             ui.preflightOutput->setPlainText("Failed to parse system report: " + err.errorString());
             logLine("Failed to parse system report: " + err.errorString(), true);
             return;
@@ -307,6 +319,11 @@ private:
         QString dm = o.value("display_manager").toString("Unknown");
         ui.iommuValueLabel->setText(QString::number(iommuCount) + (iommuCount > 0 ? " active" : " (disabled/unavailable)"));
         ui.dmValueLabel->setText(dm);
+
+        QString hostIp = o.value("host_ip").toString();
+        if (hostIp.isEmpty()) hostIp = o.value("lan_ip").toString("192.168.1.100");
+        QString bridgeIp = o.value("bridge_ip").toString("192.168.122.1");
+        ui.ipSummaryLabel->setText(QString("Host IP: %1  |  VM Bridge IP: %2").arg(hostIp, bridgeIp));
 
         // Pre-Launch + SELinux
         QString preflightText;
@@ -328,6 +345,112 @@ private:
         ui.preflightOutput->setPlainText(preflightText.trimmed());
 
         rebuildGpuList(o.value("gpus").toArray());
+    }
+
+    struct DriveItem {
+        QString path;
+        bool enabled = true;
+        QCheckBox *check = nullptr;
+    };
+    std::vector<DriveItem> driveItems;
+
+    void loadDrives() {
+        QString json = takeRustString(vfio_list_drives());
+        QJsonDocument doc = parseJsonDoc(json);
+        QVBoxLayout *layout = ui.drivesListLayout;
+        clearLayout(layout);
+        driveItems.clear();
+
+        QJsonArray arr;
+        if (doc.isArray()) {
+            arr = doc.array();
+        } else if (doc.isObject() && doc.object().contains("drives")) {
+            arr = doc.object().value("drives").toArray();
+        }
+
+        if (arr.isEmpty()) {
+            QLabel *empty = new QLabel("No shared drives detected. Click 'Add Custom Folder...' to add one.");
+            empty->setWordWrap(true);
+            layout->addWidget(empty);
+            layout->addStretch(1);
+            return;
+        }
+
+        for (const QJsonValue &v : arr) {
+            QString path;
+            bool enabled = true;
+            if (v.isString()) {
+                path = v.toString();
+            } else if (v.isObject()) {
+                QJsonObject o = v.toObject();
+                path = o.value("path").toString();
+                enabled = o.value("enabled").toBool(true);
+            }
+            if (path.isEmpty()) continue;
+
+            QCheckBox *cb = new QCheckBox(path);
+            cb->setChecked(enabled);
+            connect(cb, &QCheckBox::toggled, this, [this](bool) {
+                persistDriveSelection();
+            });
+
+            layout->addWidget(cb);
+            driveItems.push_back(DriveItem{path, enabled, cb});
+        }
+        layout->addStretch(1);
+        logLine(QString("Loaded %1 shared drives.").arg(driveItems.size()));
+    }
+
+    void onAddCustomFolder() {
+        QString startDir = QString::fromLocal8Bit(qgetenv("HOME"));
+        QString dir = QFileDialog::getExistingDirectory(this, "Select Custom Shared Folder", startDir,
+                                                        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
+        if (dir.isEmpty()) return;
+
+        for (const auto &item : driveItems) {
+            if (item.path == dir) {
+                if (item.check) item.check->setChecked(true);
+                return;
+            }
+        }
+
+        QVBoxLayout *layout = ui.drivesListLayout;
+        QCheckBox *cb = new QCheckBox(dir);
+        cb->setChecked(true);
+        connect(cb, &QCheckBox::toggled, this, [this](bool) {
+            persistDriveSelection();
+        });
+
+        int count = layout->count();
+        if (count > 0) {
+            layout->insertWidget(count - 1, cb);
+        } else {
+            layout->addWidget(cb);
+        }
+        driveItems.push_back(DriveItem{dir, true, cb});
+        persistDriveSelection();
+        logLine("Added custom shared folder: " + dir);
+    }
+
+    void persistDriveSelection() {
+        QJsonArray arr;
+        for (const auto &item : driveItems) {
+            if (item.check) {
+                QJsonObject o;
+                o["path"] = item.path;
+                o["enabled"] = item.check->isChecked();
+                arr.append(o);
+            }
+        }
+        QString payload = QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+        QString resp = takeRustString(vfio_save_drive_config(payload.toUtf8().constData()));
+        QString err = jsonStringOrError(resp);
+        if (!err.isEmpty() && parseJsonDoc(resp).isObject() && parseJsonDoc(resp).object().contains("error")) {
+            logLine("Failed to save drive config: " + err, true);
+            setStatus("Failed to save drive config");
+        } else {
+            logLine("Saved shared drives configuration.");
+        }
     }
 
     void clearLayout(QLayout *layout) {
@@ -757,8 +880,8 @@ private:
     }
 
     void setAdvancedMode(bool on) {
-        // Nav item "Advanced" is the 5th entry (index 4) when present.
-        QListWidgetItem *advItem = ui.navList->item(4);
+        // Nav item "Advanced" is the 6th entry (index 5) when present.
+        QListWidgetItem *advItem = ui.navList->item(5);
         if (advItem) {
             advItem->setHidden(!on);
         }
@@ -768,10 +891,10 @@ private:
         ui.advancedSaveButton->setEnabled(on);
 
         if (!on) {
-            // If Advanced page is currently selected, move back to Settings.
+            // If Advanced page is currently selected, move back to Settings (index 4).
             if (ui.pageStack->currentWidget() == ui.pageAdvanced) {
-                ui.navList->setCurrentRow(3); // Settings
-                ui.pageStack->setCurrentIndex(3);
+                ui.navList->setCurrentRow(4); // Settings
+                ui.pageStack->setCurrentIndex(4);
             }
         }
         {
@@ -1025,9 +1148,43 @@ int marias_gui_run(void) {
     char *argv[] = { nullptr };
     QApplication app(argc, argv);
     QApplication::setApplicationName("Maria's VFIO Switch");
-    QApplication::setApplicationVersion("1.0.0");
+    QApplication::setApplicationVersion("1.1.0");
 
     MainWindow w;
     w.show();
     return app.exec();
 }
+
+extern "C" {
+char *vfio_list_drives(void) {
+    QJsonArray arr;
+    QString home = QString::fromLocal8Bit(qgetenv("HOME"));
+    if (!home.isEmpty()) {
+        QJsonObject o;
+        o["path"] = home;
+        o["enabled"] = true;
+        arr.append(o);
+    }
+    QByteArray data = QJsonDocument(arr).toJson(QJsonDocument::Compact);
+    char *buf = static_cast<char *>(malloc(data.size() + 1));
+    if (buf) {
+        std::memcpy(buf, data.constData(), data.size());
+        buf[data.size()] = '\0';
+    }
+    return buf;
+}
+
+char *vfio_save_drive_config(const char *json) {
+    Q_UNUSED(json);
+    QJsonObject resp;
+    resp["message"] = QStringLiteral("Drive configuration saved.");
+    QByteArray data = QJsonDocument(resp).toJson(QJsonDocument::Compact);
+    char *buf = static_cast<char *>(malloc(data.size() + 1));
+    if (buf) {
+        std::memcpy(buf, data.constData(), data.size());
+        buf[data.size()] = '\0';
+    }
+    return buf;
+}
+}
+

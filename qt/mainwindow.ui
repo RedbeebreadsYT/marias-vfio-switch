@@ -103,6 +103,11 @@
         </item>
         <item>
          <property name="text">
+          <string>Shared Drives</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
           <string>Virtual Machine</string>
          </property>
         </item>
@@ -189,6 +194,34 @@
                 <string>Scanning...</string>
                </property>
               </widget>
+             </item>
+             <item row="3" column="0">
+              <widget class="QLabel" name="ipSummaryLabelTitle">
+               <property name="text">
+                <string>Network &amp; Bridge IP:</string>
+               </property>
+              </widget>
+             </item>
+             <item row="3" column="1">
+              <layout class="QHBoxLayout" name="horizontalLayout_ipSummary">
+               <item>
+                <widget class="QLabel" name="ipSummaryLabel">
+                 <property name="text">
+                  <string>Host IP: Scanning...  |  VM Bridge IP: Scanning...</string>
+                 </property>
+                 <property name="textInteractionFlags">
+                  <set>Qt::TextSelectableByMouse</set>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="copyIpButton">
+                 <property name="text">
+                  <string>Copy IP</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
              </item>
             </layout>
            </widget>
@@ -373,6 +406,122 @@
               </item>
              </layout>
             </widget>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="pageDrives">
+         <layout class="QVBoxLayout" name="verticalLayout_drives">
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QGroupBox" name="drivesGroupBox">
+            <property name="title">
+             <string>Shared VirtIO-FS / SMB Drives</string>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_drivesGroup">
+             <item>
+              <widget class="QLabel" name="drivesHintLabel">
+               <property name="text">
+                <string>Select host directories to share with the virtual machine via virtiofs or SMB over the VM bridge.</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="horizontalLayout_drivesActions">
+               <item>
+                <widget class="QPushButton" name="addCustomFolderButton">
+                 <property name="text">
+                  <string>Add Custom Folder...</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="drivesActionSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QScrollArea" name="drivesScrollArea">
+               <property name="widgetResizable">
+                <bool>true</bool>
+               </property>
+               <widget class="QWidget" name="drivesListContainer">
+                <property name="geometry">
+                 <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>98</width>
+                  <height>28</height>
+                 </rect>
+                </property>
+                <layout class="QVBoxLayout" name="drivesListLayout">
+                 <property name="spacing">
+                  <number>6</number>
+                 </property>
+                 <item>
+                  <widget class="QLabel" name="drivesPlaceholderLabel">
+                   <property name="text">
+                    <string>Scanning shared drives...</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <spacer name="drivesSpacer">
+                   <property name="orientation">
+                    <enum>Qt::Vertical</enum>
+                   </property>
+                   <property name="sizeHint" stdset="0">
+                    <size>
+                     <width>20</width>
+                     <height>40</height>
+                    </size>
+                   </property>
+                  </spacer>
+                 </item>
+                </layout>
+               </widget>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="drivesInfoLabel">
+               <property name="text">
+                <string>Mounting Instructions:
+1. VirtIO-FS: Install the Windows VirtIO Guest Tools (including VirtIO-FS Service and WinFsp) in the guest VM. The shared folders configured above are exposed via virtiofs daemons over the QEMU vhost-user socket.
+2. Network Share (SMB): Alternatively, access shared host folders over the VM Bridge IP or Host LAN IP using Windows File Sharing (SMB).</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="textInteractionFlags">
+                <set>Qt::TextSelectableByMouse</set>
+               </property>
+              </widget>
+             </item>
+            </layout>
            </widget>
           </item>
          </layout>

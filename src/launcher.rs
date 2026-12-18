@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 pub fn print_status() -> io::Result<()> {
-    println!("=== marias-vfio-switch v0.5 VM & Hook Status ===");
+    println!("=== marias-vfio-switch v1.0 VM & Hook Status ===");
 
     // 1. Run virsh --connect qemu:///system list --all
     println!("\n[Libvirt VMs]:");
@@ -71,7 +71,7 @@ pub fn print_status() -> io::Result<()> {
 }
 
 pub fn launch_vm(vm_name: &str) -> io::Result<()> {
-    println!("=== marias-vfio-switch v0.5 VM Launcher: {} ===", vm_name);
+    println!("=== marias-vfio-switch v1.0 VM Launcher: {} ===", vm_name);
 
     // 1. Verify VM exists via virsh --connect qemu:///system dominfo <vm-name>
     let dominfo = Command::new("virsh").args(["--connect", "qemu:///system", "dominfo", vm_name]).output();

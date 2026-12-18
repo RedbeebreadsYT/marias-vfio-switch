@@ -36,7 +36,7 @@ pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo], selected_gpu_
     }
 
     // start.sh
-    let mut start = String::from("#!/bin/bash\nset -eo pipefail\n\necho \"=== Starting VFIO Isolation ===\"\nsystemctl isolate multi-user.target\n\nif [ -n \"$USER\" ]; then\n    for s in $(loginctl list-sessions --no-legend 2>/dev/null | grep \"^[ ]*[0-9]*[ ]*.*[ ]*$USER\" | awk '{print $1}'); do\n        loginctl terminate-session \"$s\" || true\n    done\n    loginctl terminate-user \"$USER\" || true\nfi\nsleep 2\n\n");
+    let mut start = String::from("#!/bin/bash\nset -eo pipefail\nexport PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\n\necho \"=== Starting VFIO Isolation ===\"\nsystemctl isolate multi-user.target\n\nwhile IFS=: read -r sid suser; do\n    [ -n \"$sid\" ] && loginctl terminate-session \"$sid\" 2>/dev/null || true\n    [ -n \"$suser\" ] && [ \"$suser\" != \"root\" ] && loginctl terminate-user \"$suser\" 2>/dev/null || true\ndone < <(loginctl list-sessions --no-legend 2>/dev/null | awk '$2 != 0 {print $1\":\"$3}')\nsleep 2\n\n");
     
     if has_nvidia {
         start.push_str("systemctl stop nvidia-persistenced.service nvidia-powerd.service 2>/dev/null || true\nattempt=1\nwhile [ $attempt -le 5 ]; do\n    if modprobe -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null; then break; fi\n    sleep 2\n    attempt=$((attempt + 1))\ndone\nif [ $attempt -gt 5 ]; then exit 1; fi\n\n");
@@ -55,7 +55,7 @@ pub fn generate_files(usb_devices: &[UsbDevice], gpus: &[GpuInfo], selected_gpu_
     fs::write(dir.join("start.sh"), start)?;
 
     // revert.sh
-    let mut revert = String::from("#!/bin/bash\nset -eo pipefail\n\necho \"=== Reverting VFIO Isolation ===\"\nsleep 3\n\n");
+    let mut revert = String::from("#!/bin/bash\nset -eo pipefail\nexport PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\n\necho \"=== Reverting VFIO Isolation ===\"\nsleep 3\n\n");
     for p in &pcis {
         revert.push_str(&format!("if [ -e /sys/bus/pci/drivers/vfio-pci/{} ]; then\necho \"{}\" > /sys/bus/pci/drivers/vfio-pci/unbind 2>/dev/null || true\nfi\nif [ -e /sys/bus/pci/devices/{}/driver_override ]; then\necho -n \"\" > /sys/bus/pci/devices/{}/driver_override\nfi\n\n", p, p, p, p));
     }

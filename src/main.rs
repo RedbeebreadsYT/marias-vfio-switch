@@ -8,10 +8,55 @@ mod installer;
 mod launcher;
 mod gui;
 
+unsafe extern "C" {
+    fn geteuid() -> u32;
+}
+
+fn maybe_elevate_for_gui() {
+    let euid = unsafe { geteuid() };
+    if euid == 0 {
+        return;
+    }
+    let exe = std::env::current_exe()
+        .unwrap_or_else(|_| std::path::PathBuf::from(std::env::args_os().next().unwrap()));
+    let mut cmd = std::process::Command::new("pkexec");
+    cmd.arg("env");
+    for key in [
+        "DISPLAY",
+        "WAYLAND_DISPLAY",
+        "XDG_RUNTIME_DIR",
+        "XDG_SESSION_TYPE",
+        "QT_QPA_PLATFORM",
+        "XAUTHORITY",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "XDG_CURRENT_DESKTOP",
+        "KDE_FULL_SESSION",
+        "HOME",
+    ] {
+        if let Ok(val) = std::env::var(key) {
+            cmd.arg(format!("{key}={val}"));
+        }
+    }
+    // Preserve the invoking user's identity so config resolution can map back to their home.
+    if let Ok(user) = std::env::var("USER") {
+        cmd.arg(format!("SUDO_USER={user}"));
+    }
+    cmd.arg(exe);
+    cmd.arg("--gui");
+    match cmd.status() {
+        Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+        Err(e) => {
+            eprintln!("Failed to elevate GUI via pkexec: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
 fn get_or_prompt_gpus(gpus: &[pci::GpuInfo]) -> Vec<String> {
     let saved = gui::load_gpu_config();
     if !saved.is_empty() {
-        let valid: Vec<String> = saved.into_iter()
+        let valid: Vec<String> = saved
+            .into_iter()
             .filter(|addr| gpus.iter().any(|g| &g.pci_address == addr))
             .collect();
         if !valid.is_empty() {
@@ -31,8 +76,15 @@ fn get_or_prompt_gpus(gpus: &[pci::GpuInfo]) -> Vec<String> {
 
     println!("\n=== Detected GPUs ===");
     for (i, gpu) in gpus.iter().enumerate() {
-        println!("  [{}] PCI: {} | Vendor: {} | Device: {} | Driver: {} | Group: {}",
-            i + 1, gpu.pci_address, gpu.vendor_id, gpu.device_id, gpu.driver.as_deref().unwrap_or("none"), gpu.iommu_group.as_deref().unwrap_or("none"));
+        println!(
+            "  [{}] PCI: {} | Vendor: {} | Device: {} | Driver: {} | Group: {}",
+            i + 1,
+            gpu.pci_address,
+            gpu.vendor_id,
+            gpu.device_id,
+            gpu.driver.as_deref().unwrap_or("none"),
+            gpu.iommu_group.as_deref().unwrap_or("none")
+        );
     }
     print!("\nMultiple GPUs detected. Select GPU(s) for passthrough (e.g. 1,2 or '1'): ");
     use std::io::Write;
@@ -64,12 +116,12 @@ fn get_or_prompt_gpus(gpus: &[pci::GpuInfo]) -> Vec<String> {
 }
 
 fn print_help() {
-    println!("=== marias-vfio-switch v0.9 Usage ===");
+    println!("=== marias-vfio-switch v1.0 Usage ===");
     println!("Usage: marias-vfio-switch [COMMAND] [ARGS]");
     println!();
     println!("Commands:");
     println!("  (none) / scan               Run system inspection, preflight checks, and generate VFIO scripts");
-    println!("  --gui                       Launch the lightweight Tauri v2 desktop GUI");
+    println!("  --gui                       Launch the native Qt6 desktop GUI");
     println!("  --install <vm-name>         Generate, install libvirt QEMU hooks, and automatically attach PCI/USB devices");
     println!("  --attach <vm-name>          Generate and safely attach PCI/USB hostdev XML devices to <vm-name>");
     println!("  --uninstall <vm-name>       Remove QEMU hooks and safely detach PCI/USB hostdev devices from <vm-name>");
@@ -89,6 +141,7 @@ fn main() {
                 return;
             }
             "--gui" => {
+                maybe_elevate_for_gui();
                 gui::run_gui();
                 return;
             }
@@ -119,7 +172,7 @@ fn main() {
                     std::process::exit(1);
                 }
                 let vm_name = &args[2];
-                println!("=== marias-vfio-switch v0.7 Device Attacher for VM: {} ===", vm_name);
+                println!("=== marias-vfio-switch v1.0 Device Attacher for VM: {} ===", vm_name);
 
                 let gpus = pci::scan_gpus().unwrap_or_default();
                 let usb_devs = usb::scan_usb_devices().unwrap_or_default();
@@ -145,7 +198,7 @@ fn main() {
                     std::process::exit(1);
                 }
                 let vm_name = &args[2];
-                println!("=== marias-vfio-switch v0.7 Hook Uninstaller & Device Detacher for VM: {} ===", vm_name);
+                println!("=== marias-vfio-switch v1.0 Hook Uninstaller & Device Detacher for VM: {} ===", vm_name);
 
                 let gpus = pci::scan_gpus().unwrap_or_default();
                 let usb_devs = usb::scan_usb_devices().unwrap_or_default();
@@ -168,7 +221,7 @@ fn main() {
                     std::process::exit(1);
                 }
                 let vm_name = &args[2];
-                println!("=== marias-vfio-switch v0.7 Hook Installer & Device Attacher for VM: {} ===", vm_name);
+                println!("=== marias-vfio-switch v1.0 Hook Installer & Device Attacher for VM: {} ===", vm_name);
 
                 let gpus = pci::scan_gpus().unwrap_or_default();
                 let usb_devs = usb::scan_usb_devices().unwrap_or_default();
@@ -197,8 +250,8 @@ fn main() {
         }
     }
 
-    println!("=== marias-vfio-switch v0.9 System Inspection Report ===");
-    
+    println!("=== marias-vfio-switch v1.0 System Inspection Report ===");
+
     match iommu::count_iommu_groups() {
         Ok(count) => println!("Active IOMMU Groups: {}", count),
         Err(e) => eprintln!("Failed to inspect IOMMU groups: {}", e),
@@ -221,7 +274,10 @@ fn main() {
                     println!("      Device ID: {}", gpu.device_id);
                     println!("      Class:     {}", gpu.class);
                     println!("      Driver:    {}", gpu.driver.as_deref().unwrap_or("none"));
-                    println!("      IOMMU Group: {}", gpu.iommu_group.as_deref().unwrap_or("none"));
+                    println!(
+                        "      IOMMU Group: {}",
+                        gpu.iommu_group.as_deref().unwrap_or("none")
+                    );
                     println!("      Siblings in IOMMU Group:");
                     if gpu.siblings.is_empty() {
                         println!("        (none)");
@@ -243,9 +299,7 @@ fn main() {
     preflight::run_preflight_checks();
 
     let selected_usb = match usb::scan_usb_devices() {
-        Ok(usb_devs) => {
-            usb::prompt_usb_selection(&usb_devs).unwrap_or_default()
-        }
+        Ok(usb_devs) => usb::prompt_usb_selection(&usb_devs).unwrap_or_default(),
         Err(e) => {
             eprintln!("Failed to scan USB devices: {}", e);
             Vec::new()
@@ -259,6 +313,3 @@ fn main() {
 
     println!("======================================================");
 }
-
-
-

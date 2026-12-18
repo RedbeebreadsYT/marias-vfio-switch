@@ -22,7 +22,7 @@ pub fn uninstall_hooks(vm_name: &str) -> io::Result<()> {
         .unwrap_or_default()
         .as_secs();
 
-    let backup_dir = Path::new("./backups").join(timestamp.to_string());
+    let backup_dir = Path::new("/var/lib/marias-vfio-switch/backups").join(timestamp.to_string());
     fs::create_dir_all(&backup_dir)?;
 
     // 1. Back up current VM XML if possible
@@ -113,7 +113,7 @@ pub fn install_hooks(vm_name: &str) -> io::Result<()> {
         .unwrap_or_default()
         .as_secs();
 
-    let backup_dir = Path::new("./backups").join(timestamp.to_string());
+    let backup_dir = Path::new("/var/lib/marias-vfio-switch/backups").join(timestamp.to_string());
     fs::create_dir_all(&backup_dir)?;
 
     // 1. Back up existing /etc/libvirt/hooks if present
@@ -152,11 +152,30 @@ pub fn install_hooks(vm_name: &str) -> io::Result<()> {
         ));
     }
 
-    let prepare_dir = hooks_path.join("qemu.d").join(vm_name).join("prepare").join("begin");
-    let release_dir = hooks_path.join("qemu.d").join(vm_name).join("release").join("end");
+    let qemu_d_dir = hooks_path.join("qemu.d");
+    let vm_hooks_dir = qemu_d_dir.join(vm_name);
+    let prepare_dir = vm_hooks_dir.join("prepare").join("begin");
+    let release_dir = vm_hooks_dir.join("release").join("end");
 
     fs::create_dir_all(&prepare_dir)?;
     fs::create_dir_all(&release_dir)?;
+
+    // Ensure hook directories are traversable/readable by GUI/CLI status checks.
+    for dir in [
+        hooks_path.to_path_buf(),
+        qemu_d_dir.clone(),
+        vm_hooks_dir.clone(),
+        vm_hooks_dir.join("prepare"),
+        prepare_dir.clone(),
+        vm_hooks_dir.join("release"),
+        release_dir.clone(),
+    ] {
+        if dir.exists() {
+            let mut perms = fs::metadata(&dir)?.permissions();
+            perms.set_mode(0o755);
+            let _ = fs::set_permissions(&dir, perms);
+        }
+    }
 
     let target_start = prepare_dir.join("start.sh");
     let target_revert = release_dir.join("revert.sh");
@@ -232,7 +251,7 @@ pub fn attach_devices(vm_name: &str) -> io::Result<()> {
         .unwrap_or_default()
         .as_secs();
 
-    let backup_dir = Path::new("./backups").join(timestamp.to_string());
+    let backup_dir = Path::new("/var/lib/marias-vfio-switch/backups").join(timestamp.to_string());
     fs::create_dir_all(&backup_dir)?;
 
     let vm_xml = match dump_vm_xml(vm_name) {

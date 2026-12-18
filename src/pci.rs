@@ -1,16 +1,44 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
+use std::process::Command;
 
 #[derive(Debug, Clone)]
 pub struct GpuInfo {
     pub pci_address: String,
+    pub name: String,
     pub vendor_id: String,
     pub device_id: String,
     pub class: String,
     pub driver: Option<String>,
     pub iommu_group: Option<String>,
     pub siblings: Vec<String>,
+}
+
+fn resolve_gpu_name(pci_address: &str, vendor_id: &str, device_id: &str) -> String {
+    if let Ok(out) = Command::new("lspci").args(["-mm", "-s", pci_address]).output() {
+        if out.status.success() {
+            let line = String::from_utf8_lossy(&out.stdout);
+            let parts: Vec<&str> = line.split('"').collect();
+            if parts.len() >= 6 {
+                let mut vendor = parts[3].trim().to_string();
+                let mut device = parts[5].trim().to_string();
+                if vendor.contains("NVIDIA") { vendor = "NVIDIA".to_string(); }
+                else if vendor.contains("Advanced Micro Devices") || vendor.contains("AMD") { vendor = "AMD".to_string(); }
+                else if vendor.contains("Intel") { vendor = "Intel".to_string(); }
+                if let (Some(l), Some(r)) = (device.find('['), device.rfind(']')) {
+                    if r > l + 1 {
+                        device = device[l + 1..r].to_string();
+                    }
+                }
+                let combined = format!("{} {}", vendor, device).trim().to_string();
+                if !combined.is_empty() {
+                    return combined;
+                }
+            }
+        }
+    }
+    format!("{}:{}", vendor_id, device_id)
 }
 
 pub fn scan_gpus() -> io::Result<Vec<GpuInfo>> {
@@ -67,8 +95,10 @@ pub fn scan_gpus() -> io::Result<Vec<GpuInfo>> {
                     }
                 }
 
+                let name = resolve_gpu_name(&pci_address, &vendor_id, &device_id);
                 gpus.push(GpuInfo {
                     pci_address,
+                    name,
                     vendor_id,
                     device_id,
                     class: class_str.to_string(),

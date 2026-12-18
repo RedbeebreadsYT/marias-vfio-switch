@@ -3,8 +3,118 @@ use std::path::Path;
 use std::process::Command;
 use crate::pci;
 
+#[derive(Clone, Debug)]
+pub struct NestedVirtStatus {
+    pub supported: bool,
+    pub module: Option<String>,
+    pub enabled: bool,
+}
+
+pub fn get_nested_virtualization_status() -> NestedVirtStatus {
+    let intel = Path::new("/sys/module/kvm_intel/parameters/nested");
+    let amd = Path::new("/sys/module/kvm_amd/parameters/nested");
+    let (module, path) = if intel.exists() {
+        ("kvm_intel".to_string(), intel)
+    } else if amd.exists() {
+        ("kvm_amd".to_string(), amd)
+    } else {
+        return NestedVirtStatus {
+            supported: false,
+            module: None,
+            enabled: false,
+        };
+    };
+
+    let val = fs::read_to_string(path).unwrap_or_default();
+    let v = val.trim();
+    let enabled = v == "Y" || v == "1" || v.eq_ignore_ascii_case("y") || v.eq_ignore_ascii_case("yes");
+    NestedVirtStatus {
+        supported: true,
+        module: Some(module),
+        enabled,
+    }
+}
+
+pub fn nested_virtualization_preflight_message() -> (String, String) {
+    let st = get_nested_virtualization_status();
+    if !st.supported {
+        return (
+            "WARN".to_string(),
+            "Nested Virtualization (VT-x / AMD-V in VM): not available (no kvm_intel/kvm_amd nested parameter found).".to_string(),
+        );
+    }
+    let module = st.module.unwrap_or_else(|| "kvm".to_string());
+    if st.enabled {
+        (
+            "PASS".to_string(),
+            format!(
+                "Nested Virtualization (VT-x / AMD-V in VM): enabled ({} nested=Y/1).",
+                module
+            ),
+        )
+    } else {
+        (
+            "WARN".to_string(),
+            format!(
+                "Nested Virtualization (VT-x / AMD-V in VM): disabled ({} nested=N/0).",
+                module
+            ),
+        )
+    }
+}
+
+pub fn set_nested_virtualization(enabled: bool) -> Result<String, String> {
+    let st = get_nested_virtualization_status();
+    let conf_path = Path::new("/etc/modprobe.d/kvm-nested.conf");
+
+    if !enabled {
+        if conf_path.exists() {
+            fs::remove_file(conf_path)
+                .map_err(|e| format!("Failed to remove {}: {}", conf_path.display(), e))?;
+            return Ok(format!(
+                "Removed {}. Reboot or reload KVM modules to apply the change.",
+                conf_path.display()
+            ));
+        }
+        return Ok(format!(
+            "{} is already absent; nested virtualization config override is disabled.",
+            conf_path.display()
+        ));
+    }
+
+    let module = st.module.or_else(|| {
+        if Path::new("/sys/module/kvm_amd").exists() {
+            Some("kvm_amd".to_string())
+        } else if Path::new("/sys/module/kvm_intel").exists() {
+            Some("kvm_intel".to_string())
+        } else {
+            // Fallback: pick based on CPU vendor if possible; default to kvm_intel.
+            let cpuinfo = fs::read_to_string("/proc/cpuinfo").unwrap_or_default().to_lowercase();
+            if cpuinfo.contains("amd") {
+                Some("kvm_amd".to_string())
+            } else {
+                Some("kvm_intel".to_string())
+            }
+        }
+    }).unwrap_or_else(|| "kvm_intel".to_string());
+
+    let content = format!("options {} nested=1\n", module);
+    if let Some(parent) = conf_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create {}: {}", parent.display(), e))?;
+    }
+    fs::write(conf_path, content)
+        .map_err(|e| format!("Failed to write {}: {}", conf_path.display(), e))?;
+
+    Ok(format!(
+        "Wrote {} (options {} nested=1). Reboot or reload KVM modules to apply.",
+        conf_path.display(),
+        module
+    ))
+}
+
 pub fn run_preflight_checks() {
-    println!("\n=== Preflight Safety & Environment Checks ===");
+    println!("\n=== Services ===");
 
     // 1. IOMMU Group safety check for GPUs
     match pci::scan_gpus() {
@@ -96,6 +206,10 @@ pub fn run_preflight_checks() {
             println!("[INFO] SELinux not enabled or status unavailable.");
         }
     }
+
+    // 5. Nested virtualization status (VT-x / AMD-V in VM)
+    let (level, msg) = nested_virtualization_preflight_message();
+    println!("[{}] {}", level, msg);
 
     println!("===============================================");
 }

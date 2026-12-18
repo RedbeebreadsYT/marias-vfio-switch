@@ -1,0 +1,972 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1120</width>
+    <height>760</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Maria's VFIO Switch</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="verticalLayout_root">
+    <property name="spacing">
+     <number>10</number>
+    </property>
+    <property name="leftMargin">
+     <number>12</number>
+    </property>
+    <property name="topMargin">
+     <number>12</number>
+    </property>
+    <property name="rightMargin">
+     <number>12</number>
+    </property>
+    <property name="bottomMargin">
+     <number>12</number>
+    </property>
+    <item>
+     <widget class="QFrame" name="headerFrame">
+      <property name="frameShape">
+       <enum>QFrame::StyledPanel</enum>
+      </property>
+      <layout class="QHBoxLayout" name="horizontalLayout_header">
+       <item>
+        <widget class="QLabel" name="titleLabel">
+         <property name="text">
+          <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:18pt; font-weight:700;&quot;&gt;Maria&apos;s VFIO Switch&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="headerSpacer">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>40</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+       <item>
+        <widget class="QPushButton" name="refreshButton">
+         <property name="text">
+          <string>Refresh Hardware Scan</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <layout class="QHBoxLayout" name="horizontalLayout_main">
+      <property name="spacing">
+       <number>10</number>
+      </property>
+      <item>
+       <widget class="QListWidget" name="navList">
+        <property name="minimumSize">
+         <size>
+          <width>190</width>
+          <height>0</height>
+         </size>
+        </property>
+        <property name="maximumSize">
+         <size>
+          <width>190</width>
+          <height>16777215</height>
+         </size>
+        </property>
+        <property name="spacing">
+         <number>2</number>
+        </property>
+        <property name="currentRow">
+         <number>0</number>
+        </property>
+        <item>
+         <property name="text">
+          <string>Overview</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>USB Devices</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Virtual Machine</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Settings</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Advanced</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>About</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item>
+       <widget class="QStackedWidget" name="pageStack">
+        <property name="currentIndex">
+         <number>0</number>
+        </property>
+        <widget class="QWidget" name="pageOverview">
+         <layout class="QVBoxLayout" name="verticalLayout_overview">
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QGroupBox" name="systemGroupBox">
+            <property name="title">
+             <string>System Summary</string>
+            </property>
+            <layout class="QFormLayout" name="formLayout_system">
+             <item row="0" column="0">
+              <widget class="QLabel" name="iommuLabelTitle">
+               <property name="text">
+                <string>Active IOMMU Groups:</string>
+               </property>
+              </widget>
+             </item>
+             <item row="0" column="1">
+              <widget class="QLabel" name="iommuValueLabel">
+               <property name="text">
+                <string>Scanning...</string>
+               </property>
+              </widget>
+             </item>
+             <item row="1" column="0">
+              <widget class="QLabel" name="dmLabelTitle">
+               <property name="text">
+                <string>Active Display Manager:</string>
+               </property>
+              </widget>
+             </item>
+             <item row="1" column="1">
+              <widget class="QLabel" name="dmValueLabel">
+               <property name="text">
+                <string>Scanning...</string>
+               </property>
+              </widget>
+             </item>
+             <item row="2" column="0">
+              <widget class="QLabel" name="selinuxLabelTitle">
+               <property name="text">
+                <string>SELinux Status:</string>
+               </property>
+              </widget>
+             </item>
+             <item row="2" column="1">
+              <widget class="QLabel" name="selinuxValueLabel">
+               <property name="text">
+                <string>Scanning...</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QGroupBox" name="gpuGroupBox">
+            <property name="title">
+             <string/>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_gpu">
+             <item>
+              <widget class="QLabel" name="gpuSectionLabel">
+               <property name="text">
+                <string>Detected GPUs</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QScrollArea" name="gpuScrollArea">
+               <property name="widgetResizable">
+                <bool>true</bool>
+               </property>
+               <property name="frameShape">
+                <enum>QFrame::NoFrame</enum>
+               </property>
+               <widget class="QWidget" name="gpuListContainer">
+                <property name="geometry">
+                 <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>98</width>
+                  <height>28</height>
+                 </rect>
+                </property>
+                <layout class="QVBoxLayout" name="gpuListLayout">
+                 <property name="spacing">
+                  <number>6</number>
+                 </property>
+                 <item>
+                  <widget class="QLabel" name="gpuPlaceholderLabel">
+                   <property name="text">
+                    <string>Scanning PCI devices...</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <spacer name="gpuSpacer">
+                   <property name="orientation">
+                    <enum>Qt::Vertical</enum>
+                   </property>
+                   <property name="sizeHint" stdset="0">
+                    <size>
+                     <width>20</width>
+                     <height>40</height>
+                    </size>
+                   </property>
+                  </spacer>
+                 </item>
+                </layout>
+               </widget>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QGroupBox" name="preflightGroupBox">
+            <property name="title">
+             <string>Services</string>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_preflight">
+             <item>
+              <widget class="QPlainTextEdit" name="preflightOutput">
+               <property name="readOnly">
+                <bool>true</bool>
+               </property>
+               <property name="placeholderText">
+                <string>Running pre-flight checks...</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="pageUsb">
+         <layout class="QVBoxLayout" name="verticalLayout_usb">
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <layout class="QHBoxLayout" name="horizontalLayout_usbActions">
+            <item>
+             <widget class="QLabel" name="usbHintLabel">
+              <property name="text">
+               <string>Select USB devices to pass through to the VM. Internal devices are tagged.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="usbActionSpacer">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+            <item>
+             <widget class="QPushButton" name="selectExternalUsbButton">
+              <property name="text">
+               <string>Select External</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="clearUsbButton">
+              <property name="text">
+               <string>Clear All</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QScrollArea" name="usbScrollArea">
+            <property name="widgetResizable">
+             <bool>true</bool>
+            </property>
+            <widget class="QWidget" name="usbListContainer">
+             <property name="geometry">
+              <rect>
+               <x>0</x>
+               <y>0</y>
+               <width>98</width>
+               <height>28</height>
+              </rect>
+             </property>
+             <layout class="QVBoxLayout" name="usbListLayout">
+              <property name="spacing">
+               <number>6</number>
+              </property>
+              <item>
+               <widget class="QLabel" name="usbPlaceholderLabel">
+                <property name="text">
+                 <string>Scanning USB devices...</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="usbSpacer">
+                <property name="orientation">
+                 <enum>Qt::Vertical</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>40</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </widget>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="pageVm">
+         <layout class="QVBoxLayout" name="verticalLayout_vm">
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QGroupBox" name="vmGroupBox">
+            <property name="title">
+             <string>Target Virtual Machine</string>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_vmGroup">
+             <item>
+              <layout class="QHBoxLayout" name="horizontalLayout_vmSelect">
+               <item>
+                <widget class="QLabel" name="vmSelectLabel">
+                 <property name="text">
+                  <string>VM (qemu:///system):</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QComboBox" name="vmComboBox">
+                 <property name="sizePolicy">
+                  <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                   <horstretch>0</horstretch>
+                   <verstretch>0</verstretch>
+                  </sizepolicy>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="vmHintLabel">
+               <property name="text">
+                <string>Generate configs first, then install hooks. Launch uses pkexec and the existing --launch flow.</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="horizontalLayout_vmButtons">
+               <item>
+                <widget class="QPushButton" name="generateButton">
+                 <property name="text">
+                  <string>Generate Configs</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="installButton">
+                 <property name="text">
+                  <string>Install Hooks</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="launchButton">
+                 <property name="text">
+                  <string>Launch VM</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="uninstallButton">
+                 <property name="text">
+                  <string>Uninstall Hooks</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="vmButtonsSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+              </layout>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <spacer name="vmTabSpacer">
+            <property name="orientation">
+             <enum>Qt::Vertical</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>20</width>
+              <height>40</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="pageSettings">
+         <layout class="QVBoxLayout" name="verticalLayout_settings">
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QGroupBox" name="virtualizationGroupBox">
+            <property name="title">
+             <string>Virtualization &amp; Advanced</string>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_virtualization">
+             <item>
+              <widget class="QCheckBox" name="nestedVirtualizationCheckBox">
+               <property name="text">
+                <string>Nested Virtualization (VT-x / AMD-V in Guest)</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QCheckBox" name="advancedModeCheckBox">
+               <property name="text">
+                <string>Advanced</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="advancedModeHintLabel">
+               <property name="text">
+                <string>Enable Advanced to show the editor tab for generated configs and installed libvirt hook scripts.</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QGroupBox" name="loggingGroupBox">
+            <property name="title">
+             <string>Console Logging</string>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_logging">
+             <item>
+              <widget class="QLabel" name="loggingHintLabel">
+               <property name="text">
+                <string>Enable disk logging to batch-flush console output every 4 seconds to the selected folder. &quot;Save Now&quot; flushes immediately.</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="horizontalLayout_logDir">
+               <item>
+                <widget class="QLabel" name="logDirTitleLabel">
+                 <property name="text">
+                  <string>Log Directory:</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="logDirValueLabel">
+                 <property name="text">
+                  <string>No directory selected</string>
+                 </property>
+                 <property name="textInteractionFlags">
+                  <set>Qt::TextSelectableByMouse</set>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="logDirSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="horizontalLayout_logButtons">
+               <item>
+                <widget class="QCheckBox" name="saveLogsToDiskCheckBox">
+                 <property name="text">
+                  <string>Save Logs To Disk</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="saveNowButton">
+                 <property name="text">
+                  <string>Save Now</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="logButtonsSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="diskLoggingStatusLabel">
+               <property name="text">
+                <string>Disk Logging: OFF</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QGroupBox" name="pathsGroupBox">
+            <property name="title">
+             <string>Saved Paths</string>
+            </property>
+            <layout class="QFormLayout" name="formLayout_paths">
+             <item row="0" column="0">
+              <widget class="QLabel" name="gpuSettingsPathTitle">
+               <property name="text">
+                <string>GPU Settings:</string>
+               </property>
+              </widget>
+             </item>
+             <item row="0" column="1">
+              <widget class="QLabel" name="gpuSettingsPathValue">
+               <property name="text">
+                <string>~/.config/marias-vfio-switch/gpu_settings.json</string>
+               </property>
+               <property name="textInteractionFlags">
+                <set>Qt::TextSelectableByMouse</set>
+               </property>
+              </widget>
+             </item>
+             <item row="1" column="0">
+              <widget class="QLabel" name="logSettingsPathTitle">
+               <property name="text">
+                <string>Log Settings:</string>
+               </property>
+              </widget>
+             </item>
+             <item row="1" column="1">
+              <widget class="QLabel" name="logSettingsPathValue">
+               <property name="text">
+                <string>~/.config/marias-vfio-switch/log_settings.json</string>
+               </property>
+               <property name="textInteractionFlags">
+                <set>Qt::TextSelectableByMouse</set>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QGroupBox" name="resetDefaultsGroupBox">
+            <property name="title">
+             <string>Reset to Defaults</string>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_resetDefaults">
+             <item>
+              <widget class="QLabel" name="resetDefaultsHintLabel">
+               <property name="text">
+                <string>Remove saved GPU and log settings, regenerate the ./generated/ configs, and restore installed libvirt hooks to clean defaults. Existing hooks are backed up first. Resetting hooks requires root privileges.</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="horizontalLayout_resetDefaults">
+               <item>
+                <widget class="QPushButton" name="resetDefaultsButton">
+                 <property name="text">
+                  <string>Reset Configs to Default</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="resetDefaultsButtonSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+              </layout>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <spacer name="settingsSpacer">
+            <property name="orientation">
+             <enum>Qt::Vertical</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>20</width>
+              <height>40</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="pageAdvanced">
+         <layout class="QVBoxLayout" name="verticalLayout_advanced">
+          <property name="leftMargin"><number>0</number></property>
+          <property name="topMargin"><number>0</number></property>
+          <property name="rightMargin"><number>0</number></property>
+          <property name="bottomMargin"><number>0</number></property>
+          <item>
+           <widget class="QGroupBox" name="advancedGroupBox">
+            <property name="title">
+             <string>Advanced Configs &amp; Hooks Editor</string>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_advancedGroup">
+             <item>
+              <widget class="QLabel" name="advancedHintLabel">
+               <property name="text">
+                <string>Edit generated configs or installed libvirt hook scripts. Saving an /etc/libvirt/hooks file creates a timestamped backup in ./backups and reapplies SELinux context when enforcing.</string>
+               </property>
+               <property name="wordWrap"><bool>true</bool></property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="horizontalLayout_advancedSelect">
+               <item>
+                <widget class="QLabel" name="advancedFileLabel">
+                 <property name="text"><string>File:</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QComboBox" name="editableFilesCombo">
+                 <property name="sizePolicy">
+                  <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                   <horstretch>0</horstretch>
+                   <verstretch>0</verstretch>
+                  </sizepolicy>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="advancedReloadButton">
+                 <property name="text"><string>Reload</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="advancedSaveButton">
+                 <property name="text"><string>Save File</string></property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QPlainTextEdit" name="advancedEditor">
+               <property name="lineWrapMode">
+                <enum>QPlainTextEdit::NoWrap</enum>
+               </property>
+               <property name="placeholderText">
+                <string>Select a file to load...</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="pageAbout">
+         <layout class="QVBoxLayout" name="verticalLayout_about">
+          <property name="leftMargin"><number>0</number></property>
+          <property name="topMargin"><number>0</number></property>
+          <property name="rightMargin"><number>0</number></property>
+          <property name="bottomMargin"><number>0</number></property>
+          <item>
+           <widget class="QGroupBox" name="aboutGroupBox">
+            <property name="title">
+             <string>About</string>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout_aboutGroup">
+             <property name="spacing">
+              <number>10</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="aboutNameLabel">
+               <property name="text">
+                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:20pt; font-weight:700;&quot;&gt;Maria&apos;s VFIO Switch&lt;/span&gt; &lt;span style=&quot; font-size:12pt; color:#888888;&quot;&gt;v1.0.0&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+               </property>
+               <property name="textFormat">
+                <enum>Qt::RichText</enum>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="aboutDescriptionLabel">
+               <property name="text">
+                <string>Lightweight Rust &amp; Qt6 single-GPU VFIO passthrough manager for Linux (libvirt / QEMU).</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="aboutRepoLabel">
+               <property name="text">
+                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Repository: &lt;a href=&quot;https://github.com/RedbeebreadsYT/marias-vfio-switch&quot;&gt;https://github.com/RedbeebreadsYT/marias-vfio-switch&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+               </property>
+               <property name="textFormat">
+                <enum>Qt::RichText</enum>
+               </property>
+               <property name="openExternalLinks">
+                <bool>true</bool>
+               </property>
+               <property name="textInteractionFlags">
+                <set>Qt::TextBrowserInteraction</set>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="aboutLicenseLabel">
+               <property name="text">
+                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Author:&lt;/span&gt; Maria (RedbeebreadsYT) &amp;nbsp;|&amp;nbsp; &lt;span style=&quot; font-weight:600;&quot;&gt;License:&lt;/span&gt; MIT&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+               </property>
+               <property name="textFormat">
+                <enum>Qt::RichText</enum>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="horizontalLayout_updates">
+               <item>
+                <widget class="QPushButton" name="checkUpdatesButton">
+                 <property name="text">
+                  <string>Check for Updates</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="updatesSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="updateStatusLabel">
+               <property name="text">
+                <string>Update status: not checked yet.</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="textInteractionFlags">
+                <set>Qt::TextSelectableByMouse</set>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="aboutSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </widget>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <widget class="QGroupBox" name="consoleGroupBox">
+      <property name="title">
+       <string>Console</string>
+      </property>
+      <layout class="QVBoxLayout" name="verticalLayout_console">
+       <item>
+        <widget class="QPlainTextEdit" name="consoleOutput">
+         <property name="minimumSize">
+          <size>
+           <width>0</width>
+           <height>180</height>
+          </size>
+         </property>
+         <property name="readOnly">
+          <bool>true</bool>
+         </property>
+         <property name="placeholderText">
+          <string>Console output will appear here...</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="horizontalLayout_consoleButtons">
+         <item>
+          <spacer name="consoleButtonsSpacer">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+         <item>
+          <widget class="QPushButton" name="clearConsoleButton">
+           <property name="text">
+            <string>Clear</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QStatusBar" name="statusbar"/>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
